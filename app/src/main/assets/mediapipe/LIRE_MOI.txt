@@ -1,0 +1,1 @@
+ضع هنا ملفات MediaPipe — شغّل tools/download_mediapipe.py

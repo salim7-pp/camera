@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101522">
+<title>GENIUS AI PHOTO STUDIO</title>
+<style>
+:root{--bg:#0c111c;--panel:#151d2b;--panel2:#1c2738;--gold:#e8bd69;--text:#f5f7fb;--muted:#a9b5c7;--line:#2a374b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2a40 0,#0c111c 55%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+.app{max-width:900px;margin:auto;padding:18px 14px 30px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:11px}.logo{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#f4d48e,#b57b32);display:grid;place-items:center;color:#18202c;font-weight:900;font-size:22px;box-shadow:0 8px 25px #0005}
+h1{font-size:17px;letter-spacing:.5px;margin:0}.sub{font-size:11px;color:var(--muted);margin-top:3px}.live{font-size:11px;color:#a7e5c1;border:1px solid #2f7554;border-radius:30px;padding:7px 10px}
+h2{font-size:15px;margin:0 0 12px}.studio{background:#080c13;border:1px solid #344158;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px #0006}
+.stage{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#26364b,#101722);display:grid;place-items:center;overflow:hidden}
+#output{width:100%;height:100%;object-fit:contain;display:block}
+.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#d5dfed;text-align:center;padding:20px;pointer-events:none}
+.placeholder .cam{font-size:45px}.placeholder small{color:#a9b5c7;max-width:250px;line-height:1.7}
+.stage-tools{position:absolute;left:12px;top:12px;display:flex;gap:7px}.pill{background:#080d16c9;border:1px solid #ffffff24;border-radius:30px;padding:7px 10px;font-size:11px;color:#fff;backdrop-filter:blur(8px)}
+.controls{padding:14px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:#111927}
+button,.filebtn{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--panel2);color:var(--text);font-weight:650;font-size:13px;cursor:pointer}
+button.primary{background:linear-gradient(135deg,#f2d18b,#c18a43);color:#1a202b;border:0}
+button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-color:#80663b;color:#f0d39b}
+.section{margin-top:17px;background:#121a28;border:1px solid #273449;border-radius:18px;padding:15px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.hint{font-size:11px;color:var(--muted);line-height:1.7}
+.bggrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
+.bgitem{height:76px;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;background:#26364a}
+.bgitem.selected{border-color:var(--gold);box-shadow:0 0 0 2px #e8bd6930}
+.bgitem img{width:100%;height:100%;object-fit:cover}.bgitem span{position:absolute;bottom:4px;right:5px;font-size:10px;background:#0009;padding:3px 6px;border-radius:7px}
+.upload{display:inline-flex;align-items:center;gap:7px;color:var(--gold);font-size:12px;cursor:pointer}.upload input{display:none}
+.settings{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.setting{flex:1;min-width:130px}.setting label{font-size:11px;color:var(--muted);display:block;margin-bottom:7px}.setting select{width:100%;padding:10px;background:#0d1420;color:white;border:1px solid var(--line);border-radius:10px}
+.footer{text-align:center;color:#78879d;font-size:10px;margin:17px 0 0}
+#video{display:none}
+@media(max-width:520px){.app{padding:14px 10px}.bggrid{grid-template-columns:repeat(4,1fr)}.bgitem{height:66px}.controls button{flex:1}.top{align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="logo">G</div><div><h1>GENIUS AI PHOTO STUDIO</h1><div class="sub">استوديو التصوير الافتراضي · GENIUS ACADEMY</div></div></div>
+    <div class="live" id="status">● جاهز للتشغيل</div>
+  </header>
+
+  <div class="studio">
+    <div class="stage">
+      <canvas id="output" width="1280" height="960"></canvas>
+      <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>اختر خلفية ثم افتح الكاميرا</b><small>سيظهر الشخص معزولاً فوق الخلفية المختارة في معاينة مباشرة.</small></div>
+      <div class="stage-tools"><span class="pill" id="modeLabel">معاينة الاستوديو</span><span class="pill">AI CUTOUT</span></div>
+      <div id="countdown" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:84px;font-weight:900;color:white;text-shadow:0 5px 25px #000;background:#0002;pointer-events:none"></div>
+    </div>
+    <div class="controls">
+      <button class="primary grow" id="startBtn">▶ تشغيل الكاميرا</button>
+      <button id="flipBtn" disabled>⇄ تبديل الكاميرا</button>
+      <button id="captureBtn" disabled>● التقاط الصورة</button>
+      <button id="resetBtn">↺ إعادة الضبط</button>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="row"><h2>1. اختر خلفية الاستوديو</h2><label class="upload">＋ إضافة صورة من الهاتف<input type="file" id="bgUpload" accept="image/*"></label></div>
+    <div class="hint">اختر مشهداً مناسباً، وستظهر خلفية الاستوديو خلف الشخص أثناء التصوير.</div>
+    <div class="bggrid" id="bggrid">
+      <div class="bgitem selected" data-bg="gradient"><div style="height:100%;background:linear-gradient(135deg,#1d4260,#c4a77a 55%,#26374b)"></div><span>استوديو</span></div>
+      <div class="bgitem" data-bg="class"><div style="height:100%;background:linear-gradient(120deg,#76583d,#d8b98c,#4a392e)"></div><span>قاعة دافئة</span></div>
+      <div class="bgitem" data-bg="blue"><div style="height:100%;background:radial-gradient(circle at 50% 35%,#6fa9cf,#173a67 70%)"></div><span>أزرق</span></div>
+      <div class="bgitem" data-bg="party"><div style="height:100%;background:radial-gradient(circle at 20% 20%,#f8d47b,transparent 25%),linear-gradient(135deg,#613d83,#df7b82,#274c77)"></div><span>احتفال</span></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>حجم الشخص <span id="zoomValue">100%</span></label><input id="subjectZoom" type="range" min="80" max="135" value="100" style="width:100%;accent-color:#e8bd69"></div>
+      <div class="setting"><label>موضع الشخص عمودياً <span id="positionValue">0</span></label><input id="subjectPosition" type="range" min="-20" max="20" value="0" style="width:100%;accent-color:#e8bd69"></div>
+      <div class="setting"><label>إضاءة الشخص <span id="lightValue">100%</span></label><input id="subjectLight" type="range" min="80" max="125" value="100" style="width:100%;accent-color:#e8bd69"></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>مؤقت التصوير</label><select id="timer"><option value="0">بدون مؤقت</option><option value="3">3 ثوانٍ</option><option value="5">5 ثوانٍ</option><option value="10">10 ثوانٍ</option></select></div>
+      <div class="setting"><label>مساعد التكوين</label><select id="gridMode"><option value="off">إخفاء الشبكة</option><option value="thirds">قاعدة الأثلاث</option><option value="center">علامة المنتصف</option></select></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>عزل الشعر</label><select id="hairMode"><option value="pro">احترافي (موصى به)</option><option value="fast">سريع (هواتف ضعيفة)</option><option value="off">عادي بدون تحسين</option></select></div>
+      <div class="setting"><label>تفاصيل حواف الشعر <span id="hairValue">60%</span></label><input id="hairDetail" type="range" min="0" max="100" value="60" style="width:100%;accent-color:#e8bd69"></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option></select></div>
+      <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
+    </div>
+  </section>
+  <section class="section">
+    <h2>2. خطوات التصوير</h2>
+    <div class="hint">محرك العزل يعمل محلياً على الهاتف بدون إنترنت.<br>① اختر الخلفية · ② اسمح باستخدام الكاميرا · ③ قف أمام الكاميرا مع إضاءة جيدة · ④ اضغط «التقاط الصورة».<br>لأفضل قصّ للشعر والأطراف، اجعل الشخص واضحاً والخلفية الحقيقية مختلفة اللون عن الملابس.</div>
+  </section>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.4 · Offline</div>
+</div>
+<video id="video" playsinline autoplay muted></video>
+<script src="hair_refine.js"></script>
+<script>
+const canvas=document.getElementById('output'),ctx=canvas.getContext('2d');
+const video=document.getElementById('video'),placeholder=document.getElementById('placeholder');
+const statusEl=document.getElementById('status');
+const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
+const hairModeEl=document.getElementById('hairMode'),hairDetailEl=document.getElementById('hairDetail');
+let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false;
+let countdownActive=false,cameraStarting=false,hqResolve=null,lastSize='';
+let frameCanvas=null,frameCtx=null,fgCanvas=null,fgCtx=null,maskCanvas=null,maskCtx=null,maskFloat=null;
+const ENGINE_FILES=['mediapipe/vision_bundle.mjs','mediapipe/wasm/vision_wasm_internal.js','mediapipe/wasm/vision_wasm_internal.wasm','mediapipe/wasm/vision_wasm_nosimd_internal.js','mediapipe/wasm/vision_wasm_nosimd_internal.wasm','models/selfie_multiclass_256x256.tflite','models/hair_segmenter.tflite'];
+let segMulti=null,segHair=null,segCanvas=null,segCtx=null,personF=null,hairF=null,mkSize='';
+
+function mk2d(){const c=document.createElement('canvas');return [c,c.getContext('2d',{willReadFrequently:true})]}
+function ensureCanvases(w,h,ww,wh){
+ if(!frameCanvas){frameCanvas=document.createElement('canvas');frameCtx=frameCanvas.getContext('2d');}
+ if(!fgCanvas){[fgCanvas,fgCtx]=mk2d();}
+ if(!maskCanvas){[maskCanvas,maskCtx]=mk2d();}
+ if(frameCanvas.width!==w||frameCanvas.height!==h){frameCanvas.width=w;frameCanvas.height=h;}
+ if(fgCanvas.width!==ww||fgCanvas.height!==wh){fgCanvas.width=ww;fgCanvas.height=wh;maskCanvas.width=ww;maskCanvas.height=wh;maskFloat=new Float32Array(ww*wh);}
+}
+function drawCompositionGuide(){
+ const mode=document.getElementById('gridMode').value,w=canvas.width,h=canvas.height;
+ if(mode==='off')return;
+ ctx.save();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=Math.max(1,w/700);ctx.setLineDash([8,8]);
+ if(mode==='thirds'){ctx.beginPath();ctx.moveTo(w/3,0);ctx.lineTo(w/3,h);ctx.moveTo(2*w/3,0);ctx.lineTo(2*w/3,h);ctx.moveTo(0,h/3);ctx.lineTo(w,h/3);ctx.moveTo(0,2*h/3);ctx.lineTo(w,2*h/3);ctx.stroke()}
+ else {ctx.beginPath();ctx.moveTo(w/2-18,h/2);ctx.lineTo(w/2+18,h/2);ctx.moveTo(w/2,h/2-18);ctx.lineTo(w/2,h/2+18);ctx.stroke()}
+ ctx.restore();
+}
+let subjectZoom=1,subjectPosition=0,subjectLight=1;
+const zoomControl=document.getElementById('subjectZoom'),positionControl=document.getElementById('subjectPosition'),lightControl=document.getElementById('subjectLight');
+zoomControl.addEventListener('input',()=>{subjectZoom=Number(zoomControl.value)/100;document.getElementById('zoomValue').textContent=zoomControl.value+'%'});
+positionControl.addEventListener('input',()=>{subjectPosition=Number(positionControl.value);document.getElementById('positionValue').textContent=subjectPosition});
+lightControl.addEventListener('input',()=>{subjectLight=Number(lightControl.value)/100;document.getElementById('lightValue').textContent=lightControl.value+'%'});
+hairDetailEl.addEventListener('input',()=>{document.getElementById('hairValue').textContent=hairDetailEl.value+'%'});
+hairModeEl.addEventListener('change',()=>{applyModelOption()});
+const bgColors={gradient:['#173e5b','#c5a77a','#26364b'],class:['#3d2b24','#b88b61','#4d3d32'],blue:['#0d2d56','#4b91bd','#152d55'],party:['#583b7b','#d97d88','#263e6b']};
+function paintBackground(c,w,h){
+  if(bgImage){c.drawImage(bgImage,0,0,w,h);return}
+  const colors=bgColors[bgKind]||bgColors.gradient;
+  const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,colors[0]);g.addColorStop(.55,colors[1]);g.addColorStop(1,colors[2]);c.fillStyle=g;c.fillRect(0,0,w,h);
+  const glow=c.createRadialGradient(w*.5,h*.28,5,w*.5,h*.28,w*.75);glow.addColorStop(0,'#ffffff30');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,w,h);
+}
+function resizeCanvas(){
+ const r=document.getElementById('ratio').value.split(':').map(Number);let w=1280,h=Math.round(1280*r[1]/r[0]);if(h>1600){h=1600;w=Math.round(h*r[0]/r[1])}canvas.width=w;canvas.height=h;
+}
+document.getElementById('ratio').addEventListener('change',()=>{resizeCanvas();if(!running){paintBackground(ctx,canvas.width,canvas.height)}});
+document.querySelectorAll('.bgitem').forEach(el=>el.addEventListener('click',()=>{
+ document.querySelectorAll('.bgitem').forEach(x=>x.classList.remove('selected'));el.classList.add('selected');
+ bgKind=el.dataset.bg;bgImage=null;document.getElementById('modeLabel').textContent='خلفية: '+el.querySelector('span').textContent;
+ if(!running){paintBackground(ctx,canvas.width,canvas.height);placeholder.style.display='flex'}
+}));
+document.getElementById('bgUpload').addEventListener('change',e=>{
+ const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{bgImage=im;document.querySelectorAll('.bgitem').forEach(x=>x.classList.remove('selected'));document.getElementById('modeLabel').textContent='خلفية مخصصة';if(!running){paintBackground(ctx,canvas.width,canvas.height)}};im.src=url;
+});
+
+/* ---------- محرك العزل المحلي (Offline) ---------- */
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('تعذر تحميل '+src));document.head.appendChild(s)})}
+async function checkLocalEngine(){
+ const missing=[];
+ for(const f of ENGINE_FILES){try{const r=await fetch(f,{method:'HEAD'});if(!r.ok)missing.push(f)}catch(e){missing.push(f)}}
+ if(missing.length)throw new Error('ملفات محرك العزل ناقصة:\n'+missing.join('\n')+'');
+}
+function ensureEngineDownloaded(){
+ const B=window.AndroidPhotoStudio;
+ if(!B||!B.downloadEngine||B.engineReady())return Promise.resolve();
+ return new Promise((res,rej)=>{
+  window.onEngineProgress=(i,n)=>{statusEl.textContent='● تحميل المحرك (مرة واحدة) '+i+'/'+n};
+  window.onEngineDone=(ok,msg)=>ok?res():rej(new Error('تعذر تحميل محرك العزل. يلزم إنترنت لمرة واحدة فقط ثم أعد المحاولة.\n'+msg));
+  statusEl.textContent='● تحميل المحرك (مرة واحدة)...';B.downloadEngine();
+ });
+}
+function applyModelOption(){}
+async function makeSegmenter(vision,url){
+ const mkOpt=(d)=>({baseOptions:{modelAssetPath:url,delegate:d},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+ try{return await ImageSegmenterCls.createFromOptions(vision,mkOpt('GPU'))}
+ catch(e){console.warn('GPU غير متاح، استخدام CPU',e);return await ImageSegmenterCls.createFromOptions(vision,mkOpt('CPU'))}
+}
+let ImageSegmenterCls=null;
+async function initAI(){
+ await ensureEngineDownloaded();
+ await checkLocalEngine();
+ const mod=await import('./mediapipe/vision_bundle.mjs');
+ ImageSegmenterCls=mod.ImageSegmenter;
+ const vision=await mod.FilesetResolver.forVisionTasks('mediapipe/wasm');
+ segMulti=await makeSegmenter(vision,'models/selfie_multiclass_256x256.tflite');
+ segHair=await makeSegmenter(vision,'models/hair_segmenter.tflite');
+}
+function refineOptions(hq,mode){
+ const d=Number(hairDetailEl.value)/100;
+ const eps=0.0030-d*0.0026;
+ const scale=hq?2.6:1;
+ return {guided:mode!=='off',radius:Math.round((mode==='fast'?4:6)*scale),eps:eps,lo:0.30-d*0.12,hi:0.86-d*0.06,band:Math.round(9*scale),
+   decontam:hq&&mode!=='off',decontamRadius:Math.round(4*scale),temporal:hq?0:(mode==='off'?0:0.65),resetTemporal:false};
+}
+function maskTo(res,idx,out,ww,wh,invert){
+ const m=res.confidenceMasks&&res.confidenceMasks[idx];if(!m)return false;
+ HairRefine.resizeMask(m.getAsFloat32Array(),m.width,m.height,out,ww,wh,invert);return true;
+}
+function closeMasks(res){try{(res.confidenceMasks||[]).forEach(m=>m.close&&m.close())}catch(e){}}
+function onFrame(){
+ const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;
+ const w=canvas.width,h=canvas.height,hq=!!hqResolve,mode=hairModeEl.value;
+ const longSide=hq?Math.max(w,h):(mode==='fast'?320:480),k=longSide/Math.max(w,h);
+ const ww=Math.max(2,Math.round(w*k)),wh=Math.max(2,Math.round(h*k));
+ ensureCanvases(w,h,ww,wh);
+ if(mkSize!==ww+'x'+wh){mkSize=ww+'x'+wh;personF=new Float32Array(ww*wh);hairF=new Float32Array(ww*wh);}
+ const sizeKey=ww+'x'+wh+(hq?'q':'p'),reset=sizeKey!==lastSize;lastSize=sizeKey;
+ const sc=Math.max(ww/vw,wh/vh),dw=vw*sc,dh=vh*sc,dx=(ww-dw)/2,dy=(wh-dh)/2,mirror=cameraFacing==='user';
+ fgCtx.save();fgCtx.clearRect(0,0,ww,wh);if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(video,dx,dy,dw,dh);fgCtx.restore();
+ // إدخال التقطيع (بحد أقصى 640 للنهائي و384 للمعاينة)
+ const sl=Math.min(hq?640:384,Math.max(ww,wh)),sk=sl/Math.max(ww,wh);
+ let segIn=fgCanvas;
+ if(sk<1){
+  if(!segCanvas){segCanvas=document.createElement('canvas');segCtx=segCanvas.getContext('2d');}
+  const sw=Math.round(ww*sk),sh=Math.round(wh*sk);
+  if(segCanvas.width!==sw||segCanvas.height!==sh){segCanvas.width=sw;segCanvas.height=sh;}
+  segCtx.drawImage(fgCanvas,0,0,sw,sh);segIn=segCanvas;
+ }
+ // 1) الشخص = 1 - الخلفية (النموذج متعدد الفئات: الفئة 0 = خلفية)
+ let r=segMulti.segment(segIn);
+ const ok=maskTo(r,0,personF,ww,wh,true);closeMasks(r);
+ if(!ok)return;
+ // 2) عند الالتقاط النهائي: دمج نموذج الشعر المتخصص (الفئة 1 = شعر)
+ if(hq&&mode==='pro'&&segHair){
+  r=segHair.segment(segIn);
+  const gotHair=maskTo(r,r.confidenceMasks&&r.confidenceMasks.length>1?1:0,hairF,ww,wh,false);closeMasks(r);
+  if(gotHair)HairRefine.fuse(personF,hairF,ww,wh);
+ }
+ const img=fgCtx.getImageData(0,0,ww,wh);
+ const o=refineOptions(hq,mode);o.resetTemporal=reset;
+ HairRefine.process(img.data,personF,ww,wh,o);
+ fgCtx.putImageData(img,0,0);
+ const t=frameCtx;t.clearRect(0,0,w,h);
+ const sW=w*subjectZoom,sH=h*subjectZoom,sX=(w-sW)/2,sY=(h-sH)/2+(subjectPosition/100)*h;
+ t.save();t.filter=`brightness(${subjectLight}) contrast(1.03)`;t.imageSmoothingQuality='high';t.drawImage(fgCanvas,sX,sY,sW,sH);t.restore();
+ paintBackground(ctx,w,h);
+ ctx.save();ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=hq?Math.round(16*w/640):16;ctx.shadowOffsetY=7;ctx.drawImage(frameCanvas,0,0);ctx.restore();
+ if(hq){const rs=hqResolve;hqResolve=null;rs();}
+ else drawCompositionGuide();
+}
+function captureHQ(){return new Promise(res=>{hqResolve=res;setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},8000)})}
+async function loop(){
+ if(!running)return;
+ if(video.readyState>=2&&segMulti&&!busy){busy=true;try{onFrame()}catch(e){console.warn(e)}busy=false}
+ if(running)requestAnimationFrame(loop);
+}
+async function stopCamera(updateUI=true){
+ running=false;busy=false;hqResolve=null;
+ if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
+ video.pause();video.srcObject=null;
+ if(updateUI){
+  startBtn.textContent='▶ تشغيل الكاميرا';flipBtn.disabled=true;captureBtn.disabled=true;
+  placeholder.style.display='flex';statusEl.textContent='● الكاميرا متوقفة';
+ }
+}
+async function startCamera(){
+ if(cameraStarting)return;
+ cameraStarting=true;
+ try{
+  statusEl.textContent='● تحميل محرك العزل المحلي...';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('الكاميرا غير متاحة في هذا السياق. افتح نسخة Android.');
+  if(!segMulti)await initAI();
+  await stopCamera(false);
+  statusEl.textContent='● طلب إذن الكاميرا...';
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cameraFacing,width:{ideal:1280},height:{ideal:960}}});
+  video.srcObject=stream;await video.play();
+  running=true;placeholder.style.display='none';startBtn.textContent='■ إيقاف الكاميرا';flipBtn.disabled=false;captureBtn.disabled=false;
+  statusEl.textContent='● العزل المباشر يعمل · Offline';
+  loop();
+ }catch(err){
+  await stopCamera(false);
+  statusEl.textContent='تعذر تشغيل الكاميرا';
+  alert('لم نتمكن من تشغيل الكاميرا: '+(err.message||err));
+ }finally{cameraStarting=false;}
+}
+startBtn.addEventListener('click',async()=>{
+ if(running){await stopCamera(true)}
+ else await startCamera();
+});
+flipBtn.addEventListener('click',async()=>{cameraFacing=cameraFacing==='user'?'environment':'user';await startCamera()});
+async function saveCurrentPhoto(){
+ const q=parseFloat(document.getElementById('quality').value);
+ if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL('image/jpeg',q));}
+ else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},'image/jpeg',q);}
+}
+captureBtn.addEventListener('click',async()=>{
+ if(!running||countdownActive)return;
+ const seconds=Number(document.getElementById('timer').value);
+ if(seconds>0){
+   countdownActive=true;const el=document.getElementById('countdown');el.style.display='flex';
+   for(let n=seconds;n>0;n--){
+    if(!running){el.style.display='none';countdownActive=false;return;}
+    el.textContent=n;await new Promise(resolve=>setTimeout(resolve,1000));
+   }
+   if(!running){el.style.display='none';countdownActive=false;return;}
+   el.textContent='📸';await new Promise(resolve=>setTimeout(resolve,250));el.style.display='none';countdownActive=false;
+ }
+ if(running){
+   captureBtn.disabled=true;statusEl.textContent='● معالجة الشعر بأعلى دقة...';
+   await captureHQ();
+   await saveCurrentPhoto();   // toDataURL متزامن مباشرة بعد الإطار النهائي
+   if(running){captureBtn.disabled=false;statusEl.textContent='● العزل المباشر يعمل · Offline';}
+ }
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+ subjectZoom=1;subjectPosition=0;subjectLight=1;
+ zoomControl.value=100;positionControl.value=0;lightControl.value=100;
+ document.getElementById('zoomValue').textContent='100%';
+ document.getElementById('positionValue').textContent='0';
+ document.getElementById('lightValue').textContent='100%';
+ document.getElementById('timer').value='0';
+ document.getElementById('gridMode').value='off';
+ document.getElementById('ratio').value='4:3';
+ document.getElementById('quality').value='1';
+ hairModeEl.value='pro';hairDetailEl.value=60;document.getElementById('hairValue').textContent='60%';applyModelOption();
+ resizeCanvas();
+ if(!running)paintBackground(ctx,canvas.width,canvas.height);
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stopCamera(true)});
+window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
+resizeCanvas();paintBackground(ctx,canvas.width,canvas.height);
+</script>
+</body></html>

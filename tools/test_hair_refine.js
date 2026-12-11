@@ -31,3 +31,5 @@ function run(w, h, opts, label) {
 run(480, 360, { radius: 6, eps: 0.0012, band: 9, temporal: 0.65, resetTemporal: true }, 'معاينة   ');
 run(320, 240, { radius: 4, eps: 0.0012, band: 7 }, 'سريع     ');
 run(1280, 960, { radius: 14, eps: 0.0006, band: 18, decontam: true, decontamRadius: 8 }, 'نهائي HQ ');
+// الإعدادات الجديدة: تنظيف حواف 60% + منطقة شعر
+run(1280, 960, { radius: 12, eps: 0.0003, lo: 0.412, hi: 0.708, loHair: 0.25, hiHair: 0.82, band: 18, decontam: true, decontamRadius: 9, soft: new Float32Array(1280 * 960).fill(0) }, 'HQ تنظيف ');

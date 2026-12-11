@@ -117,6 +117,10 @@
     }
 
     // 3) تثبيت الداخل والخارج حتى لا يتسرّب الفلتر بعيداً عن الشخص
+    // منطقة الشعر (اختياري): هناك نسمح بحافة أنعم، وخارجها نقطع الحافة بحدّة
+    let soft = null;
+    if (o.soft) { soft = new Float32Array(n); box(o.soft, soft, w, h, Math.max(2, Math.round(w * 0.008)), B.t); }
+    const loH = o.loHair == null ? lo : o.loHair, hiH = o.hiHair == null ? hi : o.hiHair;
     const bandR = Math.max(2, Math.round(o.band || 9));
     for (let i = 0; i < n; i++) B.m[i] = mask[i];
     box(B.m, B.u, w, h, bandR, B.t);
@@ -125,6 +129,7 @@
       let al;
       if (wide[i] < 0.01) al = 0;
       else if (wide[i] > 0.985) al = 1;
+      else if (soft && soft[i] > 0.08) al = smoothstep(loH, hiH, q[i]);
       else al = smoothstep(lo, hi, q[i]);
       q[i] = al;
     }

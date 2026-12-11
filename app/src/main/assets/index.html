@@ -31,6 +31,10 @@ button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-col
 .settings{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.setting{flex:1;min-width:130px}.setting label{font-size:11px;color:var(--muted);display:block;margin-bottom:7px}.setting select{width:100%;padding:10px;background:#0d1420;color:white;border:1px solid var(--line);border-radius:10px}
 .footer{text-align:center;color:#78879d;font-size:10px;margin:17px 0 0}
 #video{display:none}
+.studio.full{position:fixed;inset:0;z-index:100;border-radius:0;border:0;display:flex;flex-direction:column;background:#000}
+.studio.full .stage{flex:1;aspect-ratio:auto;min-height:0;border-radius:0}
+.studio.full .controls{padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
+.studio.full .controls button{padding:9px 6px;font-size:12px}
 @media(max-width:520px){.app{padding:14px 10px}.bggrid{grid-template-columns:repeat(4,1fr)}.bgitem{height:66px}.controls button{flex:1}.top{align-items:flex-start}}
 </style>
 </head>
@@ -41,7 +45,7 @@ button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-col
     <div class="live" id="status">● جاهز للتشغيل</div>
   </header>
 
-  <div class="studio">
+  <div class="studio" id="studio">
     <div class="stage">
       <canvas id="output" width="1280" height="960"></canvas>
       <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>اختر خلفية ثم افتح الكاميرا</b><small>سيظهر الشخص معزولاً فوق الخلفية المختارة في معاينة مباشرة.</small></div>
@@ -52,6 +56,7 @@ button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-col
       <button class="primary grow" id="startBtn">▶ تشغيل الكاميرا</button>
       <button id="flipBtn" disabled>⇄ تبديل الكاميرا</button>
       <button id="captureBtn" disabled>● التقاط الصورة</button>
+      <button id="fullBtn">⛶ ملء الشاشة</button>
       <button id="resetBtn">↺ إعادة الضبط</button>
     </div>
   </div>
@@ -79,7 +84,10 @@ button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-col
       <div class="setting"><label>تفاصيل حواف الشعر <span id="hairValue">60%</span></label><input id="hairDetail" type="range" min="0" max="100" value="60" style="width:100%;accent-color:#e8bd69"></div>
     </div>
     <div class="settings">
-      <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option></select></div>
+      <div class="setting"><label>تنظيف الحواف <span id="edgeValue">60%</span></label><input id="edgeClean" type="range" min="0" max="100" value="60" style="width:100%;accent-color:#e8bd69"></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option><option value="9:16">طولي 9:16 (ملء الشاشة)</option></select></div>
       <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
     </div>
   </section>
@@ -87,7 +95,7 @@ button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-col
     <h2>2. خطوات التصوير</h2>
     <div class="hint">محرك العزل يعمل محلياً على الهاتف بدون إنترنت.<br>① اختر الخلفية · ② اسمح باستخدام الكاميرا · ③ قف أمام الكاميرا مع إضاءة جيدة · ④ اضغط «التقاط الصورة».<br>لأفضل قصّ للشعر والأطراف، اجعل الشخص واضحاً والخلفية الحقيقية مختلفة اللون عن الملابس.</div>
   </section>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.4 · Offline</div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.4 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -125,6 +133,17 @@ zoomControl.addEventListener('input',()=>{subjectZoom=Number(zoomControl.value)/
 positionControl.addEventListener('input',()=>{subjectPosition=Number(positionControl.value);document.getElementById('positionValue').textContent=subjectPosition});
 lightControl.addEventListener('input',()=>{subjectLight=Number(lightControl.value)/100;document.getElementById('lightValue').textContent=lightControl.value+'%'});
 hairDetailEl.addEventListener('input',()=>{document.getElementById('hairValue').textContent=hairDetailEl.value+'%'});
+const edgeCleanEl=document.getElementById('edgeClean');
+edgeCleanEl.addEventListener('input',()=>{document.getElementById('edgeValue').textContent=edgeCleanEl.value+'%'});
+const studioEl=document.getElementById('studio'),fullBtn=document.getElementById('fullBtn');let prevRatio=null;
+function setFull(on){
+ const ratioEl=document.getElementById('ratio');
+ studioEl.classList.toggle('full',on);fullBtn.textContent=on?'✕ خروج':'⛶ ملء الشاشة';
+ if(on){prevRatio=ratioEl.value;if(window.innerHeight>window.innerWidth&&ratioEl.value!=='9:16'){ratioEl.value='9:16';resizeCanvas();}}
+ else if(prevRatio){ratioEl.value=prevRatio;prevRatio=null;resizeCanvas();}
+ if(!running)paintBackground(ctx,canvas.width,canvas.height);
+}
+fullBtn.addEventListener('click',()=>setFull(!studioEl.classList.contains('full')));
 hairModeEl.addEventListener('change',()=>{applyModelOption()});
 const bgColors={gradient:['#173e5b','#c5a77a','#26364b'],class:['#3d2b24','#b88b61','#4d3d32'],blue:['#0d2d56','#4b91bd','#152d55'],party:['#583b7b','#d97d88','#263e6b']};
 function paintBackground(c,w,h){
@@ -179,11 +198,13 @@ async function initAI(){
  segHair=await makeSegmenter(vision,'models/hair_segmenter.tflite');
 }
 function refineOptions(hq,mode){
- const d=Number(hairDetailEl.value)/100;
- const eps=0.0030-d*0.0026;
- const scale=hq?2.6:1;
- return {guided:mode!=='off',radius:Math.round((mode==='fast'?4:6)*scale),eps:eps,lo:0.30-d*0.12,hi:0.86-d*0.06,band:Math.round(9*scale),
-   decontam:hq&&mode!=='off',decontamRadius:Math.round(4*scale),temporal:hq?0:(mode==='off'?0:0.65),resetTemporal:false};
+ const d=Number(hairDetailEl.value)/100,c=Number(edgeCleanEl.value)/100;
+ const eps=(hq?0.0006:0.0030)-d*(hq?0.0005:0.0026);   // أصغر = التصاق أدق بالحواف
+ const scale=hq?2.0:1;
+ const lo=0.28+0.22*c,hi=lo+0.50-0.34*c;               // تنظيف أعلى = حافة أحدّ وأقرب للشخص
+ return {guided:mode!=='off',radius:Math.round((mode==='fast'?4:6)*scale),eps:eps,lo:lo,hi:hi,
+   loHair:Math.max(0.12,lo-0.16),hiHair:Math.min(0.92,hi+0.12),band:Math.round(9*scale),
+   decontam:hq&&mode!=='off',decontamRadius:Math.round(4*scale)+(hq?1:0),temporal:hq?0:(mode==='off'?0:0.65),resetTemporal:false,soft:null};
 }
 function maskTo(res,idx,out,ww,wh,invert){
  const m=res.confidenceMasks&&res.confidenceMasks[idx];if(!m)return false;
@@ -214,20 +235,21 @@ function onFrame(){
  const ok=maskTo(r,0,personF,ww,wh,true);closeMasks(r);
  if(!ok)return;
  // 2) عند الالتقاط النهائي: دمج نموذج الشعر المتخصص (الفئة 1 = شعر)
+ let gotHair=false;
  if(hq&&mode==='pro'&&segHair){
   r=segHair.segment(segIn);
-  const gotHair=maskTo(r,r.confidenceMasks&&r.confidenceMasks.length>1?1:0,hairF,ww,wh,false);closeMasks(r);
+  gotHair=maskTo(r,r.confidenceMasks&&r.confidenceMasks.length>1?1:0,hairF,ww,wh,false);closeMasks(r);
   if(gotHair)HairRefine.fuse(personF,hairF,ww,wh);
  }
  const img=fgCtx.getImageData(0,0,ww,wh);
- const o=refineOptions(hq,mode);o.resetTemporal=reset;
+ const o=refineOptions(hq,mode);o.resetTemporal=reset;if(gotHair)o.soft=hairF;
  HairRefine.process(img.data,personF,ww,wh,o);
  fgCtx.putImageData(img,0,0);
  const t=frameCtx;t.clearRect(0,0,w,h);
  const sW=w*subjectZoom,sH=h*subjectZoom,sX=(w-sW)/2,sY=(h-sH)/2+(subjectPosition/100)*h;
  t.save();t.filter=`brightness(${subjectLight}) contrast(1.03)`;t.imageSmoothingQuality='high';t.drawImage(fgCanvas,sX,sY,sW,sH);t.restore();
  paintBackground(ctx,w,h);
- ctx.save();ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=hq?Math.round(16*w/640):16;ctx.shadowOffsetY=7;ctx.drawImage(frameCanvas,0,0);ctx.restore();
+ ctx.drawImage(frameCanvas,0,0);   // بلا ظل: الظل كان يسبب هالة ضبابية حول الشخص
  if(hq){const rs=hqResolve;hqResolve=null;rs();}
  else drawCompositionGuide();
 }
@@ -305,6 +327,7 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  document.getElementById('gridMode').value='off';
  document.getElementById('ratio').value='4:3';
  document.getElementById('quality').value='1';
+ if(studioEl.classList.contains('full'))setFull(false);edgeCleanEl.value=60;document.getElementById('edgeValue').textContent='60%';
  hairModeEl.value='pro';hairDetailEl.value=60;document.getElementById('hairValue').textContent='60%';applyModelOption();
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);

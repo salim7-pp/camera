@@ -1,7 +1,7 @@
 package com.geniusacademy.photostudio;
 
 import android.Manifest;
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
 import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -35,7 +35,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ComponentActivity {
     private WebView webView;
     private PermissionRequest pendingWebPermission;
     private ValueCallback<Uri[]> fileCallback;
@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
     private static String mimeFor(String path) {
         String p = path.toLowerCase(Locale.ROOT);
         if (p.endsWith(".html")) return "text/html";
-        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "application/javascript";
         if (p.endsWith(".wasm")) return "application/wasm";
         if (p.endsWith(".css")) return "text/css";
         if (p.endsWith(".json")) return "application/json";
@@ -138,13 +138,10 @@ public class MainActivity extends Activity {
     }
 
     private static final String[] ENGINE_FILES = {
-        "selfie_segmentation.js", "selfie_segmentation.binarypb", "selfie_segmentation.tflite",
-        "selfie_segmentation_landscape.tflite", "selfie_segmentation_solution_simd_wasm_bin.js",
-        "selfie_segmentation_solution_simd_wasm_bin.wasm", "selfie_segmentation_solution_wasm_bin.js",
-        "selfie_segmentation_solution_wasm_bin.wasm"};
+        "vision_bundle.mjs", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm",
+        "wasm/vision_wasm_nosimd_internal.js", "wasm/vision_wasm_nosimd_internal.wasm"};
     private static final String[] ENGINE_BASES = {
-        "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/",
-        "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/"};
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/"};
     private volatile boolean downloading = false;
 
     private boolean engineFilePresent(String name) {
@@ -168,7 +165,7 @@ public class MainActivity extends Activity {
                 boolean ok = true; String msg = "";
                 try {
                     File dir = new File(getFilesDir(), "mediapipe");
-                    dir.mkdirs();
+                    new File(dir, "wasm").mkdirs();
                     for (int i = 0; i < ENGINE_FILES.length; i++) {
                         String name = ENGINE_FILES[i];
                         File out = new File(dir, name);

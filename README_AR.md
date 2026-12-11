@@ -1,24 +1,32 @@
-# GENIUS AI PHOTO STUDIO — Android project
+# GENIUS AI PHOTO STUDIO — Android project v1.4 (Offline + عزل الشعر الاحترافي)
 
-هذا **مشروع Android Studio قابل للبناء** وليس ملف APK جاهزاً.
+مشروع مصدر Android Studio (وليس APK جاهزاً).
 
-## البناء
-1. ثبّت Android Studio حديثاً وJDK 17.
-2. افتح مجلد `GENIUS_AI_PHOTO_STUDIO_ANDROID` في Android Studio.
-3. اسمح بمزامنة Gradle وثبّت Android SDK Platform 35 عند الطلب.
-4. من القائمة: Build → Build Bundle(s) / APK(s) → Build APK(s).
-5. ستجد APK عادةً في `app/build/outputs/apk/debug/app-debug.apk`.
+## الجديد في 1.4
+- **محرك Offline**: حظر أي طلب شبكة داخل WebView، وتحميل MediaPipe مرة واحدة فقط ثم التشغيل محلياً.
+- **عزل الشعر الاحترافي** (`assets/hair_refine.js`): تقوية القناع ← Guided Filter ← تثبيت الداخل/الخارج ← تنعيم زمني ← إزالة تلوّن الحواف.
+- **التقاط نهائي بدقة كاملة**: عند الضغط على «التقاط» يُعاد حساب الإطار بأعلى دقة مع إزالة تلوّن الحواف.
+- نموذج MediaPipe العام (modelSelection 0) في الوضع الاحترافي، والـ landscape في الوضع السريع.
+- تحكم «تفاصيل حواف الشعر» + اختيار (احترافي / سريع / عادي).
+- إصلاح: شبكة التكوين لم تعد تُحفظ داخل الصورة.
+- إصلاح أداء: حذف `toDataURL` المتكرر في كل إطار.
+- MIME صحيح لملفات `.wasm`.
 
-## ما تتضمنه النسخة
-- واجهة استوديو عربية.
-- WebView يعمل على أصل HTTPS محلي آمن عبر WebViewAssetLoader.
-- طلب صلاحية الكاميرا وتمرير إذن الكاميرا إلى المتصفح الداخلي.
-- اختيار خلفية من الهاتف.
-- حفظ الصورة عبر Android MediaStore في Pictures/GENIUS AI PHOTO STUDIO.
-- محرك قصّ تجريبي MediaPipe Selfie Segmentation يُحمّل من CDN، ولذلك يتطلب الإنترنت.
+## المحرك Offline (بدون كمبيوتر)
+عند أول تشغيل للكاميرا يحمّل التطبيق ملفات MediaPipe تلقائياً (إنترنت لمرة واحدة) إلى تخزين التطبيق، وبعدها يعمل بدون إنترنت.
+الـ WebView نفسه محظور من الشبكة؛ التحميل الوحيد يتم عبر كود Java لهذه الملفات فقط.
+(`tools/download_mediapipe.py` اختياري لمن لديه كمبيوتر ويريد تضمين الملفات داخل APK.)
 
-## ملاحظات مهمة
-- يلزم اتصال إنترنت لتحميل مكتبة MediaPipe من jsDelivr في هذه النسخة.
-- جودة العزل تعتمد على الإضاءة والهاتف؛ هذه نسخة أولية وليست بديلاً عن تطبيق كاميرا Native متكامل.
-- لا توجد خدمة خلفية أو رفع صور. المعالجة تتم داخل واجهة التطبيق.
-- لم يتم إنتاج APK داخل بيئة التسليم؛ يجب بناؤه من Android Studio.
+## بناء APK من الهاتف
+GitHub Actions: ارفع محتوى المجلد إلى مستودع GitHub ثم Actions ← Build APK ← Run workflow ← نزّل APK من Artifacts.
+
+## اختبار الخوارزمية
+`node tools/test_hair_refine.js`
+
+## بناء APK
+JDK 17 + Android SDK Platform 35 ← Gradle Sync ← Build APK(s).
+
+## حدود معروفة
+- لم يُبنَ ولم يُجرَّب على جهاز Android فعلي؛ اختبرتُ منطق العزل فقط على بيانات اصطناعية.
+- سرعة المعاينة تتفاوت حسب الهاتف؛ استخدم «سريع» عند البطء.
+- القناع الأصلي من MediaPipe يحدد جودة الحد الأقصى؛ التحسين يُدقّق الحواف لكنه ليس Matting عصبياً كاملاً.

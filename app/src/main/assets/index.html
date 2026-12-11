@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101522">
+<title>GENIUS AI PHOTO STUDIO</title>
+<style>
+:root{--bg:#0c111c;--panel:#151d2b;--panel2:#1c2738;--gold:#e8bd69;--text:#f5f7fb;--muted:#a9b5c7;--line:#2a374b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2a40 0,#0c111c 55%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
+.app{max-width:900px;margin:auto;padding:18px 14px 30px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:11px}.logo{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#f4d48e,#b57b32);display:grid;place-items:center;color:#18202c;font-weight:900;font-size:22px;box-shadow:0 8px 25px #0005}
+h1{font-size:17px;letter-spacing:.5px;margin:0}.sub{font-size:11px;color:var(--muted);margin-top:3px}.live{font-size:11px;color:#a7e5c1;border:1px solid #2f7554;border-radius:30px;padding:7px 10px}
+h2{font-size:15px;margin:0 0 12px}.studio{background:#080c13;border:1px solid #344158;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px #0006}
+.stage{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#26364b,#101722);display:grid;place-items:center;overflow:hidden}
+#output{width:100%;height:100%;object-fit:contain;display:block}
+.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#d5dfed;text-align:center;padding:20px;pointer-events:none}
+.placeholder .cam{font-size:45px}.placeholder small{color:#a9b5c7;max-width:250px;line-height:1.7}
+.stage-tools{position:absolute;left:12px;top:12px;display:flex;gap:7px}.pill{background:#080d16c9;border:1px solid #ffffff24;border-radius:30px;padding:7px 10px;font-size:11px;color:#fff;backdrop-filter:blur(8px)}
+.controls{padding:14px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:#111927}
+button,.filebtn{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--panel2);color:var(--text);font-weight:650;font-size:13px;cursor:pointer}
+button.primary{background:linear-gradient(135deg,#f2d18b,#c18a43);color:#1a202b;border:0}
+button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}
+.section{margin-top:17px;background:#121a28;border:1px solid #273449;border-radius:18px;padding:15px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.hint{font-size:11px;color:var(--muted);line-height:1.7}
+.bggrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
+.bgitem{height:76px;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;background:#26364a}
+.bgitem.selected{border-color:var(--gold);box-shadow:0 0 0 2px #e8bd6930}
+.bgitem img{width:100%;height:100%;object-fit:cover}.bgitem span{position:absolute;bottom:4px;right:5px;font-size:10px;background:#0009;padding:3px 6px;border-radius:7px}
+.upload{display:inline-flex;align-items:center;gap:7px;color:var(--gold);font-size:12px;cursor:pointer}.upload input{display:none}
+.settings{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.setting{flex:1;min-width:130px}.setting label{font-size:11px;color:var(--muted);display:block;margin-bottom:7px}.setting select{width:100%;padding:10px;background:#0d1420;color:white;border:1px solid var(--line);border-radius:10px}
+.footer{text-align:center;color:#78879d;font-size:10px;margin:17px 0 0}
+#video{display:none}
+@media(max-width:520px){.app{padding:14px 10px}.bggrid{grid-template-columns:repeat(4,1fr)}.bgitem{height:66px}.controls button{flex:1}.top{align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="logo">G</div><div><h1>GENIUS AI PHOTO STUDIO</h1><div class="sub">استوديو التصوير الافتراضي · GENIUS ACADEMY</div></div></div>
+    <div class="live" id="status">● جاهز للتشغيل</div>
+  </header>
+
+  <div class="studio">
+    <div class="stage">
+      <canvas id="output" width="1280" height="960"></canvas>
+      <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>اختر خلفية ثم افتح الكاميرا</b><small>سيظهر الشخص معزولاً فوق الخلفية المختارة في معاينة مباشرة.</small></div>
+      <div class="stage-tools"><span class="pill" id="modeLabel">معاينة الاستوديو</span><span class="pill">AI CUTOUT</span></div>
+    </div>
+    <div class="controls">
+      <button class="primary grow" id="startBtn">▶ تشغيل الكاميرا</button>
+      <button id="flipBtn" disabled>⇄ تبديل الكاميرا</button>
+      <button id="captureBtn" disabled>● التقاط الصورة</button>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="row"><h2>1. اختر خلفية الاستوديو</h2><label class="upload">＋ إضافة صورة من الهاتف<input type="file" id="bgUpload" accept="image/*"></label></div>
+    <div class="hint">اختر مشهداً مناسباً، وستظهر خلفية الاستوديو خلف الشخص أثناء التصوير.</div>
+    <div class="bggrid" id="bggrid">
+      <div class="bgitem selected" data-bg="gradient"><div style="height:100%;background:linear-gradient(135deg,#1d4260,#c4a77a 55%,#26374b)"></div><span>استوديو</span></div>
+      <div class="bgitem" data-bg="class"><div style="height:100%;background:linear-gradient(120deg,#76583d,#d8b98c,#4a392e)"></div><span>قاعة دافئة</span></div>
+      <div class="bgitem" data-bg="blue"><div style="height:100%;background:radial-gradient(circle at 50% 35%,#6fa9cf,#173a67 70%)"></div><span>أزرق</span></div>
+      <div class="bgitem" data-bg="party"><div style="height:100%;background:radial-gradient(circle at 20% 20%,#f8d47b,transparent 25%),linear-gradient(135deg,#613d83,#df7b82,#274c77)"></div><span>احتفال</span></div>
+    </div>
+    <div class="settings">
+      <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option></select></div>
+      <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
+    </div>
+  </section>
+  <section class="section">
+    <h2>2. خطوات التصوير</h2>
+    <div class="hint">① اختر الخلفية · ② اسمح باستخدام الكاميرا · ③ قف أمام الكاميرا مع إضاءة جيدة · ④ اضغط «التقاط الصورة».<br>لأفضل قصّ للشعر والأطراف، اجعل الشخص واضحاً والخلفية الحقيقية مختلفة اللون عن الملابس.</div>
+  </section>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Prototype 1.0</div>
+</div>
+<video id="video" playsinline autoplay muted></video>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+const canvas=document.getElementById('output'),ctx=canvas.getContext('2d');
+const video=document.getElementById('video'),placeholder=document.getElementById('placeholder');
+const statusEl=document.getElementById('status');
+const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
+let stream=null, cameraFacing='user', running=false, selfie=null, bgImage=null, bgKind='gradient', lastFrame=null, busy=false;
+const bgColors={gradient:['#173e5b','#c5a77a','#26364b'],class:['#3d2b24','#b88b61','#4d3d32'],blue:['#0d2d56','#4b91bd','#152d55'],party:['#583b7b','#d97d88','#263e6b']};
+function paintBackground(c,w,h){
+  if(bgImage){c.drawImage(bgImage,0,0,w,h);return}
+  const colors=bgColors[bgKind]||bgColors.gradient;
+  const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,colors[0]);g.addColorStop(.55,colors[1]);g.addColorStop(1,colors[2]);c.fillStyle=g;c.fillRect(0,0,w,h);
+  const glow=c.createRadialGradient(w*.5,h*.28,5,w*.5,h*.28,w*.75);glow.addColorStop(0,'#ffffff30');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,w,h);
+}
+function resizeCanvas(){
+ const r=document.getElementById('ratio').value.split(':').map(Number);let w=1280,h=Math.round(1280*r[1]/r[0]);if(h>1600){h=1600;w=Math.round(h*r[0]/r[1])}canvas.width=w;canvas.height=h;
+}
+document.getElementById('ratio').addEventListener('change',()=>{resizeCanvas();if(!running){paintBackground(ctx,canvas.width,canvas.height)}});
+document.querySelectorAll('.bgitem').forEach(el=>el.addEventListener('click',()=>{
+ document.querySelectorAll('.bgitem').forEach(x=>x.classList.remove('selected'));el.classList.add('selected');
+ bgKind=el.dataset.bg;bgImage=null;document.getElementById('modeLabel').textContent='خلفية: '+el.querySelector('span').textContent;
+ if(!running){paintBackground(ctx,canvas.width,canvas.height);placeholder.style.display='flex'}
+}));
+document.getElementById('bgUpload').addEventListener('change',e=>{
+ const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{bgImage=im;document.querySelectorAll('.bgitem').forEach(x=>x.classList.remove('selected'));document.getElementById('modeLabel').textContent='خلفية مخصصة';if(!running){paintBackground(ctx,canvas.width,canvas.height)}};im.src=url;
+});
+async function initAI(){
+ if(!window.SelfieSegmentation)throw new Error('تعذر تحميل محرك العزل. تحقق من اتصال الإنترنت.');
+ selfie=new SelfieSegmentation({locateFile:(file)=>`https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`});
+ selfie.setOptions({modelSelection:1});
+ selfie.onResults(results=>{
+   const w=canvas.width,h=canvas.height;
+   const temp=document.createElement('canvas');temp.width=w;temp.height=h;const t=temp.getContext('2d');
+   paintBackground(ctx,w,h);
+   const vw=video.videoWidth,vh=video.videoHeight;
+   const scale=Math.max(w/vw,h/vh),dw=vw*scale,dh=vh*scale,dx=(w-dw)/2,dy=(h-dh)/2;
+   // Mirror front-camera preview.
+   t.save();if(cameraFacing==='user'){t.translate(w,0);t.scale(-1,1)}t.drawImage(video,dx,dy,dw,dh);t.restore();
+   const mask=document.createElement('canvas');mask.width=w;mask.height=h;const m=mask.getContext('2d');
+   m.drawImage(results.segmentationMask,dx,dy,dw,dh);
+   t.globalCompositeOperation='destination-in';t.drawImage(mask,0,0,w,h);t.globalCompositeOperation='source-over';
+   ctx.save();ctx.shadowColor='rgba(0,0,0,.22)';ctx.shadowBlur=13;ctx.drawImage(temp,0,0);ctx.restore();
+   lastFrame=canvas.toDataURL('image/jpeg',.95);
+ });
+}
+async function loop(){
+ if(!running||busy)return;busy=true;
+ try{if(video.readyState>=2&&selfie)await selfie.send({image:video})}catch(e){console.warn(e)}
+ busy=false;if(running)requestAnimationFrame(loop);
+}
+async function startCamera(){
+ try{
+  statusEl.textContent='● تشغيل الكاميرا...';
+  if(!selfie)await initAI();
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cameraFacing,width:{ideal:1280},height:{ideal:960}}});
+  video.srcObject=stream;await video.play();
+  running=true;placeholder.style.display='none';startBtn.textContent='■ إيقاف الكاميرا';flipBtn.disabled=false;captureBtn.disabled=false;
+  statusEl.textContent='● العزل المباشر يعمل';loop();
+ }catch(err){statusEl.textContent='تعذر تشغيل الكاميرا';alert('لم نتمكن من تشغيل الكاميرا: '+err.message+'\nتأكد من منح إذن الكاميرا وفتح التطبيق عبر HTTPS أو داخل APK بصلاحية الكاميرا.')}
+}
+startBtn.addEventListener('click',async()=>{
+ if(running){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;startBtn.textContent='▶ تشغيل الكاميرا';flipBtn.disabled=true;captureBtn.disabled=true;statusEl.textContent='● متوقف';placeholder.style.display='flex'}
+ else await startCamera();
+});
+flipBtn.addEventListener('click',async()=>{cameraFacing=cameraFacing==='user'?'environment':'user';await startCamera()});
+captureBtn.addEventListener('click',()=>{
+ const q=parseFloat(document.getElementById('quality').value);
+ if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL('image/jpeg',q));}else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},'image/jpeg',q);}
+});
+resizeCanvas();paintBackground(ctx,canvas.width,canvas.height);
+</script>
+</body></html>

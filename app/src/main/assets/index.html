@@ -11,9 +11,9 @@
 html,body{height:100%;margin:0;overflow:hidden;background:#000;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 .app{position:fixed;inset:0;display:flex;flex-direction:column;background:#000}
 .stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
-#output{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+#output{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;touch-action:none;cursor:ns-resize}
 .topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;pointer-events:none}
-.live{font-size:11px;color:#a7e5c1;background:#080d16b8;border:1px solid #2f7554;border-radius:30px;padding:7px 11px;backdrop-filter:blur(8px)}
+.guide-toggle{pointer-events:auto;background:#080d16c9;border:1px solid #e8bd69a0;color:#f6d99f;border-radius:22px;padding:7px 10px;font-size:11px;white-space:nowrap}.guide-toggle.active{background:#e8bd69;color:#18202b}.pose-guide{position:absolute;inset:7% 7% 13%;width:86%;height:80%;z-index:3;pointer-events:none;opacity:.82;filter:drop-shadow(0 1px 3px #000)}.pose-guide.hidden{display:none}.pose-guide .guide-line{fill:none;stroke:#ffe2a1;stroke-width:2.2;stroke-dasharray:7 6;vector-effect:non-scaling-stroke}.pose-guide .guide-soft{fill:none;stroke:#fff;stroke-width:1.2;opacity:.75;vector-effect:non-scaling-stroke}.pose-guide text{fill:#fff;font: bold 13px system-ui;paint-order:stroke;stroke:#000b;stroke-width:3px;stroke-linejoin:round}.live{font-size:11px;color:#a7e5c1;background:#080d16b8;border:1px solid #2f7554;border-radius:30px;padding:7px 11px;backdrop-filter:blur(8px)}
 .pill{background:#080d16b8;border:1px solid #ffffff24;border-radius:30px;padding:7px 11px;font-size:11px;color:#fff;backdrop-filter:blur(8px)}
 .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;text-align:center;padding:20px;pointer-events:none;z-index:4}
 .placeholder .cam{font-size:46px}.placeholder small{color:#d5dfed;max-width:260px;line-height:1.7}
@@ -78,7 +78,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
 <div class="app">
   <div class="stage">
     <canvas id="output" width="720" height="1280"></canvas>
-    <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><span class="recpill" id="recTimer">● 00:00</span><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
+    <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><button type="button" class="guide-toggle active" id="guideToggle" aria-pressed="true">◎ دليل الوقوف</button><span class="recpill" id="recTimer">● 00:00</span><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
+    <svg class="pose-guide" id="poseGuide" viewBox="0 0 360 640" preserveAspectRatio="none" aria-hidden="true"><path class="guide-line" d="M180 48 C133 48 112 83 112 126 C112 169 139 195 180 195 C221 195 248 169 248 126 C248 83 227 48 180 48Z"/><path class="guide-soft" d="M145 139 Q180 155 215 139"/><path class="guide-line" d="M112 220 Q75 229 52 275 L28 385 M248 220 Q285 229 308 275 L332 385"/><path class="guide-line" d="M112 220 Q180 252 248 220 L270 440 Q180 478 90 440Z"/><path class="guide-soft" d="M180 205 L180 570 M62 470 Q180 510 298 470"/><path class="guide-line" d="M42 590 H318"/><text x="180" y="28" text-anchor="middle">ضع الرأس داخل الإطار</text><text x="180" y="620" text-anchor="middle">حافظ على ثبات الوقفة</text></svg>
     <button class="thumb" id="thumbBtn" aria-label="فتح آخر صورة أو فيديو"></button>
     <div class="modes" id="modes"><button data-mode="photo" class="on">📷 صورة</button><button data-mode="video">🎥 فيديو</button></div>
     <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>GENIUS AI PHOTO STUDIO</b><small>اختر الخلفية من زر الإعدادات ثم شغّل الكاميرا.</small><button class="primary" id="startBtn">▶ تشغيل الكاميرا</button></div>
@@ -111,7 +112,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <h3>الشخص</h3>
   <div class="settings">
     <div class="setting"><label>حجم الشخص <span id="zoomValue">100%</span></label><input id="subjectZoom" type="range" min="80" max="135" value="100" style="width:100%;accent-color:#e8bd69"></div>
-    <div class="setting"><label>موضع الشخص عمودياً <span id="positionValue">0</span></label><input id="subjectPosition" type="range" min="-20" max="20" value="0" style="width:100%;accent-color:#e8bd69"></div>
+    <div class="setting"><label>موضع الشخص عمودياً <span id="positionValue">0</span></label><input id="subjectPosition" type="range" min="-50" max="50" value="0" style="width:100%;accent-color:#e8bd69"><small style="color:#9aa8bb">اسحب الشخص بإصبعك للأعلى أو الأسفل داخل المعاينة لضبط مكانه.</small><button type="button" id="resetSubjectPosition" style="margin-top:7px">إعادة ضبط الموضع</button></div>
     <div class="setting"><label>إضاءة الشخص <span id="lightValue">100%</span></label><input id="subjectLight" type="range" min="80" max="125" value="100" style="width:100%;accent-color:#e8bd69"></div>
   </div>
 
@@ -143,6 +144,9 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
 const canvas=document.getElementById('output'),ctx=canvas.getContext('2d');
 const video=document.getElementById('video'),placeholder=document.getElementById('placeholder');
 const statusEl=document.getElementById('status');
+const poseGuide=document.getElementById('poseGuide'),guideToggle=document.getElementById('guideToggle');
+let poseGuideEnabled=true;
+guideToggle.addEventListener('click',()=>{poseGuideEnabled=!poseGuideEnabled;poseGuide.classList.toggle('hidden',!poseGuideEnabled);guideToggle.classList.toggle('active',poseGuideEnabled);guideToggle.setAttribute('aria-pressed',String(poseGuideEnabled));guideToggle.textContent=poseGuideEnabled?'◎ دليل الوقوف':'◎ إظهار الدليل'});
 const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
 const hairModeEl=document.getElementById('hairMode');
 const stopBtn=document.getElementById('stopBtn');
@@ -174,7 +178,15 @@ function drawCompositionGuide(){
 let subjectZoom=1,subjectPosition=0,subjectLight=1;
 const zoomControl=document.getElementById('subjectZoom'),positionControl=document.getElementById('subjectPosition'),lightControl=document.getElementById('subjectLight');
 zoomControl.addEventListener('input',()=>{subjectZoom=Number(zoomControl.value)/100;document.getElementById('zoomValue').textContent=zoomControl.value+'%'});
-positionControl.addEventListener('input',()=>{subjectPosition=Number(positionControl.value);document.getElementById('positionValue').textContent=subjectPosition});
+function setSubjectPosition(v){subjectPosition=Math.max(-50,Math.min(50,Math.round(v)));positionControl.value=subjectPosition;document.getElementById('positionValue').textContent=subjectPosition}
+positionControl.addEventListener('input',()=>setSubjectPosition(Number(positionControl.value)));
+document.getElementById('resetSubjectPosition').addEventListener('click',()=>setSubjectPosition(0));
+// Direct touch/mouse drag on the preview to reposition the person vertically.
+let dragY=null,dragStartPosition=0;
+canvas.addEventListener('pointerdown',e=>{if(!running)return;dragY=e.clientY;dragStartPosition=subjectPosition;try{canvas.setPointerCapture(e.pointerId)}catch(_){};e.preventDefault()});
+canvas.addEventListener('pointermove',e=>{if(dragY===null)return;const rect=canvas.getBoundingClientRect();if(!rect.height)return;setSubjectPosition(dragStartPosition-((e.clientY-dragY)/rect.height)*100);e.preventDefault()});
+const endSubjectDrag=()=>{dragY=null};
+canvas.addEventListener('pointerup',endSubjectDrag);canvas.addEventListener('pointercancel',endSubjectDrag);canvas.addEventListener('lostpointercapture',endSubjectDrag);
 lightControl.addEventListener('input',()=>{subjectLight=Number(lightControl.value)/100;document.getElementById('lightValue').textContent=lightControl.value+'%'});
 const sheetEl=document.getElementById('sheet'),backdropEl=document.getElementById('backdrop');
 function openSheet(on){sheetEl.classList.toggle('open',on);backdropEl.classList.toggle('show',on)}

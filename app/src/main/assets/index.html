@@ -123,12 +123,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   </div>
   <div class="settings">
     <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option><option value="9:16">طولي 9:16 (ملء الشاشة)</option></select></div>
-    <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
+    <div class="setting"><label>صيغة الحفظ</label><select id="quality"><option value="jpeg-1">JPEG — أعلى جودة</option><option value="png">PNG — دون فقدان</option><option value="jpeg-0.9">JPEG — حجم أصغر</option></select></div>
   </div>
-  <div class="settings">
-    <div class="setting"><label>دقة الصورة النهائية (CameraX)</label><select id="outRes"><option value="1920">قياسية 1920 (أسرع)</option><option value="2880" selected>عالية 2880 (موصى به)</option><option value="4096">أقصى 4096 (أبطأ)</option></select></div>
-  </div>
-  <div class="hint">الدقة الفعلية لا تتجاوز دقة حساس الكاميرا؛ لا يتم التكبير الوهمي.</div>
 
   <h3>عزل الشعر</h3>
   <div class="settings">
@@ -139,7 +135,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.13 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.11 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -150,31 +146,10 @@ const statusEl=document.getElementById('status');
 const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
 const hairModeEl=document.getElementById('hairMode');
 const stopBtn=document.getElementById('stopBtn');
-let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false;
-/* CameraX (أندرويد): معاينة حية خفيفة من ImageAnalysis + التقاط نهائي JPEG بدقة الحساس عبر ImageCapture.
-   إن لم يتوفر الجسر الأصلي (متصفح/نسخة قديمة) يبقى المسار القديم getUserMedia كما هو. */
-const NB=window.AndroidPhotoStudio||null;
-let nativeCam=false,liveBmp=null,stillBusy=false;
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function srcDims(){return nativeCam?(liveBmp?[liveBmp.width,liveBmp.height]:[0,0]):[video.videoWidth,video.videoHeight]}
-function srcImg(){return nativeCam?liveBmp:video}
-function liveReady(){return nativeCam?!!liveBmp:video.readyState>=2}
-async function grabLive(){
- try{
-  const r=await fetch('/frame/latest.jpg?'+Date.now(),{cache:'no-store'});
-  if(r.status!==200)return false;            // 204 = لا إطار جديد منذ آخر طلب
-  const bmp=await createImageBitmap(await r.blob());
-  if(liveBmp)liveBmp.close();
-  liveBmp=bmp;return true;
- }catch(e){return false}
-}
-function nativeCamStart(){
- return new Promise((res,rej)=>{
-  const t=setTimeout(()=>rej(new Error('انتهت مهلة تشغيل CameraX')),15000);
-  window.onCamReady=(ok,w,h,msg)=>{clearTimeout(t);ok?res({w,h}):rej(new Error(msg||'فشل CameraX'))};
-  NB.camStart(cameraFacing);
- });
-}
+let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false,stillSource=null;
+function activeFrameSource(){return stillSource||video}
+function activeFrameWidth(){const s=activeFrameSource();return stillSource?(s.naturalWidth||s.width):(s.videoWidth||0)}
+function activeFrameHeight(){const s=activeFrameSource();return stillSource?(s.naturalHeight||s.height):(s.videoHeight||0)}
 let countdownActive=false,cameraStarting=false,hqResolve=null,lastSize='';
 let frameCanvas=null,frameCtx=null,fgCanvas=null,fgCtx=null,maskCanvas=null,maskCtx=null,maskFloat=null;
 const ENGINE_FILES=['mediapipe/vision_bundle.mjs','mediapipe/wasm/vision_wasm_internal.js','mediapipe/wasm/vision_wasm_internal.wasm','mediapipe/wasm/vision_wasm_nosimd_internal.js','mediapipe/wasm/vision_wasm_nosimd_internal.wasm','models/selfie_multiclass_256x256.tflite','models/hair_segmenter.tflite'];
@@ -274,14 +249,23 @@ function paintBackground(c,w,h){
   const glow=c.createRadialGradient(w*.5,h*.28,5,w*.5,h*.28,w*.75);glow.addColorStop(0,'#ffffff30');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,w,h);
 }
 document.querySelectorAll('canvas[data-scene]').forEach(cv=>{try{SCENES[cv.dataset.scene](cv.getContext('2d'),cv.width,cv.height)}catch(e){console.warn(e)}});
-function resizeCanvas(){
- // لوحة إخراج 1920 بكسل على الضلع الطويل بدلاً من 1280/1600 السابقة.
+function setCanvasLongSide(longSide){
  const r=document.getElementById('ratio').value.split(':').map(Number);
- const longSide=1920;
  let w,h;
  if(r[0]>=r[1]){w=longSide;h=Math.round(longSide*r[1]/r[0]);}
  else{h=longSide;w=Math.round(longSide*r[0]/r[1]);}
  canvas.width=w;canvas.height=h;
+}
+function resizeCanvas(){
+ // دقة المعاينة الحية محدودة للحفاظ على سلاسة الهاتف.
+ setCanvasLongSide(2560);
+}
+function resizeCanvasForPhoto(img){
+ // الصورة الثابتة تستفيد من دقتها الأصلية حتى حد آمن للذاكرة؛ لا نقوم بتكبير الصور الصغيرة.
+ const sourceLong=Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height);
+ const outputLong=Math.max(720,Math.min(3072,sourceLong));
+ setCanvasLongSide(outputLong);
+ return {sourceWidth:img.naturalWidth||img.width,sourceHeight:img.naturalHeight||img.height,outputWidth:canvas.width,outputHeight:canvas.height};
 }
 document.getElementById('ratio').addEventListener('change',()=>{resizeCanvas();if(!running){paintBackground(ctx,canvas.width,canvas.height)}});
 document.querySelectorAll('.bgitem').forEach(el=>el.addEventListener('click',()=>{
@@ -351,10 +335,10 @@ mattingEl.addEventListener('change',async()=>{
  finally{modnetLoading=false}
 });
 async function runModnet(ww,wh){
- const [vw,vh]=srcDims();if(!vw||!vh)return;
+ const source=activeFrameSource(),vw=activeFrameWidth(),vh=activeFrameHeight();if(!vw||!vh)return;
  const snap=document.createElement('canvas');snap.width=ww;snap.height=wh;const sx=snap.getContext('2d');
  const sc=Math.max(ww/vw,wh/vh),dw=vw*sc,dh=vh*sc,dx=(ww-dw)/2,dy=(wh-dh)/2;
- sx.save();if(cameraFacing==='user'){sx.translate(ww,0);sx.scale(-1,1)}sx.drawImage(srcImg(),dx,dy,dw,dh);sx.restore();
+ sx.save();if(cameraFacing==='user'){sx.translate(ww,0);sx.scale(-1,1)}sx.drawImage(source,dx,dy,dw,dh);sx.restore();
  const s=512/Math.min(ww,wh),iw=Math.max(32,Math.round(ww*s/32)*32),ih=Math.max(32,Math.round(wh*s/32)*32);
  const ic=document.createElement('canvas');ic.width=iw;ic.height=ih;const ix=ic.getContext('2d',{willReadFrequently:true});
  ix.imageSmoothingQuality='high';ix.drawImage(snap,0,0,iw,ih);
@@ -373,23 +357,19 @@ function boxBlur1(src,dst,w,h,r,tmp){
  for(let x=0;x<w;x++){let sum=0,cnt=0;for(let y=0;y<=Math.min(r,h-1);y++){sum+=tmp[y*w+x];cnt++}
   for(let y=0;y<h;y++){if(y>0){const a=y+r,b=y-r-1;if(a<h){sum+=tmp[a*w+x];cnt++}if(b>=0){sum-=tmp[b*w+x];cnt--}}dst[y*w+x]=sum/cnt}}
 }
-function enhanceLut(d,w,h,mask){   // mask اختياري: قناع الشخص بدل ألفا (للمعالجة بالشرائح)
+function enhanceSubject(d,w,h){
  const n=w*h,hist=new Uint32Array(256);let cnt=0;
- for(let i=0;i<n;i++){const k=i*4;if(mask?mask[i]>0.78:d[k+3]>200){hist[(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2])|0]++;cnt++}}
- if(cnt<500)return null;
+ for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>200){hist[(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2])|0]++;cnt++}}
+ if(cnt<500)return;
  let acc=0,p2=0,p98=255,f2=false;const t2=cnt*0.02,t98=cnt*0.98;
  for(let v=0;v<256;v++){acc+=hist[v];if(!f2&&acc>=t2){p2=v;f2=true}if(acc>=t98){p98=v;break}}
  const lo=p2*0.7,hi=p98+(255-p98)*0.3,sc=255/Math.max(40,hi-lo),lut=new Uint8Array(256);
  for(let v=0;v<256;v++){const m=Math.max(0,Math.min(255,(v-lo)*sc));lut[v]=Math.round(v+(m-v)*0.7)}
- return lut;
-}
-function enhanceApply(d,w,h,lut,r){
- const n=w*h,L=new Float32Array(n),Bf=new Float32Array(n),tmp=new Float32Array(n);
+ const L=new Float32Array(n),Bf=new Float32Array(n),tmp=new Float32Array(n);
  for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>0){d[k]=lut[d[k]];d[k+1]=lut[d[k+1]];d[k+2]=lut[d[k+2]]}L[i]=0.299*d[k]+0.587*d[k+1]+0.114*d[k+2]}
- boxBlur1(L,Bf,w,h,r,tmp);
+ boxBlur1(L,Bf,w,h,2,tmp);
  for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>0){const dl=(L[i]-Bf[i])*0.55;d[k]+=dl;d[k+1]+=dl;d[k+2]+=dl}}
 }
-function enhanceSubject(d,w,h){const lut=enhanceLut(d,w,h,null);if(lut)enhanceApply(d,w,h,lut,2)}
 function refineOptions(hq,mode){
  const d=AUTO_HAIR,c=AUTO_EDGE;   // قيم تلقائية: تفاصيل الشعر 60% · تنظيف الحواف 30%
  const eps=(hq?0.0006:0.0030)-d*(hq?0.0005:0.0026);   // أصغر = التصاق أدق بالحواف
@@ -405,7 +385,7 @@ function maskTo(res,idx,out,ww,wh,invert){
 }
 function closeMasks(res){try{(res.confidenceMasks||[]).forEach(m=>m.close&&m.close())}catch(e){}}
 function onFrame(){
- const [vw,vh]=srcDims();if(!vw||!vh)return;
+ const source=activeFrameSource(),vw=activeFrameWidth(),vh=activeFrameHeight();if(!vw||!vh)return;
  const w=canvas.width,h=canvas.height,hq=!!hqResolve,mode=hairModeEl.value;
  const longSide=hq?Math.max(w,h):(mode==='fast'?320:480),k=longSide/Math.max(w,h);
  const ww=Math.max(2,Math.round(w*k)),wh=Math.max(2,Math.round(h*k));
@@ -416,7 +396,7 @@ function onFrame(){
  const useM=hq&&modnet&&modnet.w===ww&&modnet.h===wh;
  fgCtx.save();fgCtx.clearRect(0,0,ww,wh);
  if(useM){fgCtx.drawImage(modnet.snap,0,0)}
- else{if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(srcImg(),dx,dy,dw,dh)}
+ else{if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(source,dx,dy,dw,dh)}
  fgCtx.restore();
  // إدخال التقطيع (بحد أقصى 640 للنهائي و384 للمعاينة)
  const sl=Math.min(hq?640:384,Math.max(ww,wh)),sk=sl/Math.max(ww,wh);
@@ -453,24 +433,15 @@ function onFrame(){
  if(hq){const rs=hqResolve;hqResolve=null;rs();}
  else if(!recorder)drawCompositionGuide();
 }
-function captureHQ(){return new Promise(res=>{hqResolve=res;setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},8000)})}
+function captureHQ(){return new Promise(res=>{hqResolve=res;if(stillSource){try{onFrame()}catch(e){console.warn(e)}}setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},20000)})}
 async function loop(){
  if(!running)return;
- if(segMulti&&!busy&&!stillBusy){
-  busy=true;
-  try{
-   let fresh=true;
-   if(nativeCam){fresh=await grabLive();if(!fresh)await sleep(6)}
-   if(fresh&&running&&!stillBusy&&liveReady())onFrame();
-  }catch(e){console.warn(e)}
-  busy=false;
- }
+ if(video.readyState>=2&&segMulti&&!busy){busy=true;try{onFrame()}catch(e){console.warn(e)}busy=false}
  if(running)requestAnimationFrame(loop);
 }
 async function stopCamera(updateUI=true){
  if(recorder)stopRecording();
  running=false;busy=false;hqResolve=null;
- if(nativeCam){try{NB.camStop()}catch(e){}nativeCam=false;if(liveBmp){liveBmp.close();liveBmp=null}}
  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
  video.pause();video.srcObject=null;
  if(updateUI){
@@ -483,27 +454,23 @@ async function startCamera(){
  cameraStarting=true;
  try{
   statusEl.textContent='● تحميل محرك العزل المحلي...';
-  if(!(NB&&NB.camStart)&&(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia))throw new Error('الكاميرا غير متاحة في هذا السياق. افتح نسخة Android.');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('الكاميرا غير متاحة في هذا السياق. افتح نسخة Android.');
   if(!segMulti)await initAI();
   await stopCamera(false);
   statusEl.textContent='● طلب إذن الكاميرا...';
-  let usedNative=false;
-  if(NB&&NB.camStart){
-   try{await nativeCamStart();nativeCam=true;usedNative=true}
-   catch(e){console.warn('CameraX غير متاح، الرجوع إلى WebView:',e);nativeCam=false;try{NB.camStop()}catch(_){}}
-  }
-  if(!usedNative){
-   // مسار احتياطي: دقة الفيديو يحددها الهاتف وWebView (غالباً ≤1080p).
+  // طلب دقة كاميرا أعلى؛ الدقة الفعلية يحددها الهاتف وWebView.
    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
     facingMode:cameraFacing,
     width:{ideal:3840},height:{ideal:2160},
     aspectRatio:{ideal:16/9},
     frameRate:{ideal:30,max:30}
    }});
-   video.srcObject=stream;await video.play();
-  }
+  video.srcObject=stream;await video.play();
   running=true;placeholder.style.display='none';flipBtn.disabled=false;captureBtn.disabled=false;
-  statusEl.textContent='● العزل المباشر يعمل · Offline';
+  const track=stream.getVideoTracks()[0];
+  const cameraSettings=track&&track.getSettings?track.getSettings():{};
+  const cameraResolution=(cameraSettings.width&&cameraSettings.height)?`${cameraSettings.width}×${cameraSettings.height}`:'تلقائية';
+  statusEl.textContent='● العزل يعمل · كاميرا '+cameraResolution+' · إخراج 2560px';
   loop();
  }catch(err){
   await stopCamera(false);
@@ -515,7 +482,7 @@ startBtn.addEventListener('click',async()=>{ if(!running)await startCamera(); })
 stopBtn.addEventListener('click',async()=>{ if(running){await stopCamera(true);openSheet(false)} });
 flipBtn.addEventListener('click',async()=>{cameraFacing=cameraFacing==='user'?'environment':'user';await startCamera()});
 const thumbBtn=document.getElementById('thumbBtn');let pendingThumb=null;
-function makeThumb(cv){cv=cv||canvas;try{const t=document.createElement('canvas');t.width=t.height=120;const x=t.getContext('2d'),s=Math.max(120/cv.width,120/cv.height),dw=cv.width*s,dh=cv.height*s;x.drawImage(cv,(120-dw)/2,(120-dh)/2,dw,dh);return t.toDataURL('image/jpeg',.7)}catch(e){return null}}
+function makeThumb(){try{const t=document.createElement('canvas');t.width=t.height=120;const x=t.getContext('2d'),s=Math.max(120/canvas.width,120/canvas.height),dw=canvas.width*s,dh=canvas.height*s;x.drawImage(canvas,(120-dw)/2,(120-dh)/2,dw,dh);return t.toDataURL('image/jpeg',.7)}catch(e){return null}}
 window.onSaved=()=>{if(pendingThumb){thumbBtn.style.backgroundImage='url('+pendingThumb+')';thumbBtn.textContent=''}thumbBtn.classList.add('show')};
 {const B0=window.AndroidPhotoStudio;if(B0&&B0.listMedia){thumbBtn.textContent='🖼';thumbBtn.style.fontSize='22px';thumbBtn.classList.add('show')}}
 /* ---------- معرض الصور داخل التطبيق ---------- */
@@ -553,12 +520,32 @@ document.getElementById('vNext').addEventListener('click',()=>showViewer(viewIdx
 {let sx=null;viewerEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
  viewerEl.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>70)showViewer(viewIdx+(dx<0?1:-1))},{passive:true})}
 async function saveCurrentPhoto(){
- const q=parseFloat(document.getElementById('quality').value);pendingThumb=makeThumb();
- if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL('image/jpeg',q));}
- else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},'image/jpeg',q);}
+ const choice=document.getElementById('quality').value;pendingThumb=makeThumb();
+ const png=choice==='png',mime=png?'image/png':'image/jpeg',q=choice==='jpeg-0.9'?.9:1,ext=png?'png':'jpg';
+ if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL(mime,q));}
+ else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},mime,q);}
 }
+let nativePhotoBusy=false;
+function nativePhotoError(message){nativePhotoBusy=false;stillSource=null;alert('تعذر الالتقاط عالي الدقة: '+message);startCamera()}
+async function processNativePhoto(url){
+ const img=new Image();img.onload=async()=>{
+  try{
+   stillSource=img;
+   const dims=resizeCanvasForPhoto(img);
+   modnet=null;
+   statusEl.textContent=`● معالجة الصورة الأصلية ${dims.sourceWidth}×${dims.sourceHeight} → ${dims.outputWidth}×${dims.outputHeight}`;
+   if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: معالجة الصورة عالية الدقة...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
+   await captureHQ();
+   await saveCurrentPhoto();
+  }catch(e){console.error(e);alert('حدث خطأ أثناء معالجة الصورة: '+(e.message||e))}
+  finally{stillSource=null;resizeCanvas();nativePhotoBusy=false;await startCamera();}
+ };
+ img.onerror=()=>nativePhotoError('تعذر قراءة الصورة الملتقطة');img.src=url;
+}
+window.onNativePhotoReady=processNativePhoto;
+window.onNativePhotoError=nativePhotoError;
 captureBtn.addEventListener('click',async()=>{
- if(!running||countdownActive)return;
+ if(!running||countdownActive||nativePhotoBusy)return;
  openSheet(false);
  if(recorder){stopRecording();return}
  const seconds=Number(document.getElementById('timer').value);
@@ -573,17 +560,17 @@ captureBtn.addEventListener('click',async()=>{
  }
  if(running&&captureMode==='video'){await startRecording();return}
  if(running){
-   captureBtn.disabled=true;
-   if(nativeCam){
-    try{await captureNativeStill()}catch(e){console.warn(e);alert('تعذر الالتقاط بدقة عالية: '+(e.message||e))}
+   captureBtn.disabled=true;nativePhotoBusy=true;statusEl.textContent='● التقاط الصورة الأصلية عبر CameraX...';
+   const B=window.AndroidPhotoStudio;
+   if(B&&B.captureHighRes){
+    await stopCamera(false);B.captureHighRes(cameraFacing);
    }else{
-   statusEl.textContent='● معالجة الشعر بأعلى دقة...';
-   modnet=null;
-   if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: عزل بالذكاء الاصطناعي...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
-   await captureHQ();modnet=null;
-   await saveCurrentPhoto();   // toDataURL متزامن مباشرة بعد الإطار النهائي
+    nativePhotoBusy=false;captureBtn.disabled=false;
+    statusEl.textContent='● الالتقاط العادي';
+    modnet=null;
+    if(mattingEl.value==='modnet'&&modnetSess){try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
+    await captureHQ();modnet=null;await saveCurrentPhoto();
    }
-   if(running){captureBtn.disabled=false;statusEl.textContent='● العزل المباشر يعمل · Offline';}
  }
 });
 document.getElementById('resetBtn').addEventListener('click',()=>{
@@ -595,7 +582,7 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  document.getElementById('timer').value='0';
  document.getElementById('gridMode').value='off';
  document.getElementById('ratio').value=defaultRatio();
- document.getElementById('quality').value='1';
+ document.getElementById('quality').value='jpeg-1';
  hairModeEl.value='pro';document.getElementById('enhance').value='1';mattingEl.value='off';applyModelOption();
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);
@@ -662,141 +649,8 @@ async function saveVideo(blob,type){
  }
  statusEl.textContent=running?'● العزل المباشر يعمل · Offline':'● الكاميرا متوقفة';
 }
-
-/* ================= الالتقاط النهائي بدقة الحساس (CameraX + عزل Offline بالشرائح) =================
-   1) ImageCapture يلتقط JPEG بأعلى دقة ويرسله الجسر الأصلي مُدوَّراً (/capture/still.jpg).
-   2) النماذج (MediaPipe / MODNet) تعمل على نسخة مصغّرة ≤1536px (دقتها الداخلية أصغر أصلاً).
-   3) القناع الخشن يُكبَّر شريحةً شريحة ويُصقَل بالفلتر الموجَّه على بكسلات الصورة الأصلية الكاملة،
-      فتأتي تفاصيل الشعر والوجه من الحساس نفسه لا من إطار فيديو مكبَّر. */
-async function modnetMatte(srcCanvas,ww,wh){
- const s=512/Math.min(ww,wh),iw=Math.max(32,Math.round(ww*s/32)*32),ih=Math.max(32,Math.round(wh*s/32)*32);
- const ic=document.createElement('canvas');ic.width=iw;ic.height=ih;const ix=ic.getContext('2d',{willReadFrequently:true});
- ix.imageSmoothingQuality='high';ix.drawImage(srcCanvas,0,0,iw,ih);
- const d=ix.getImageData(0,0,iw,ih).data,n=iw*ih,t=new Float32Array(3*n);
- for(let i=0;i<n;i++){t[i]=d[i*4]/127.5-1;t[n+i]=d[i*4+1]/127.5-1;t[2*n+i]=d[i*4+2]/127.5-1}
- const out=await modnetSess.run({input:new ort.Tensor('float32',t,[1,3,ih,iw])});
- const matte=new Float32Array(ww*wh);
- HairRefine.resizeMask(out.output.data,iw,ih,matte,ww,wh,false);
- return matte;
-}
-async function renderStill(bmp,outLongReq){
- const mode=hairModeEl.value,mirror=cameraFacing==='user',Sw=bmp.width,Sh=bmp.height;
- const rr=document.getElementById('ratio').value.split(':').map(Number),a=rr[0]/rr[1];
- const cropW=Math.min(Sw,Sh*a),cropH=cropW/a;                       // أكبر اقتصاص ممكن بالنسبة المختارة
- const outLong=Math.max(640,Math.round(Math.min(outLongReq,Math.max(cropW,cropH))));   // بلا تكبير وهمي
- const FW=a>=1?outLong:Math.round(outLong*a),FH=a>=1?Math.round(outLong/a):outLong;
- // ---- مرحلة القناع (دقة متوسطة) ----
- statusEl.textContent='● تحديد الشخص...';
- const k=Math.min(1536,outLong)/outLong,ww=Math.max(2,Math.round(FW*k)),wh=Math.max(2,Math.round(FH*k));
- const small=document.createElement('canvas');small.width=ww;small.height=wh;
- const sctx=small.getContext('2d',{willReadFrequently:true});
- sctx.imageSmoothingQuality='high';
- {const sc=Math.max(ww/Sw,wh/Sh),dw=Sw*sc,dh=Sh*sc;if(mirror){sctx.translate(ww,0);sctx.scale(-1,1)}sctx.drawImage(bmp,(ww-dw)/2,(wh-dh)/2,dw,dh)}
- const sl=Math.min(640,Math.max(ww,wh)),sk=sl/Math.max(ww,wh);
- let segIn=small;
- if(sk<1){
-  if(!segCanvas){segCanvas=document.createElement('canvas');segCtx=segCanvas.getContext('2d');}
-  const sw=Math.round(ww*sk),sh=Math.round(wh*sk);
-  if(segCanvas.width!==sw||segCanvas.height!==sh){segCanvas.width=sw;segCanvas.height=sh;}
-  segCtx.drawImage(small,0,0,sw,sh);segIn=segCanvas;
- }
- const person=new Float32Array(ww*wh);
- let r=segMulti.segment(segIn);
- const okP=maskTo(r,0,person,ww,wh,true);closeMasks(r);
- if(!okP)throw new Error('فشل تحديد الشخص');
- let hair=null;
- const useM=mattingEl.value==='modnet'&&!!modnetSess;
- if(useM){statusEl.textContent='● MODNet: عزل بالذكاء الاصطناعي...';person.set(await modnetMatte(small,ww,wh))}
- else if(mode==='pro'&&segHair){
-  r=segHair.segment(segIn);
-  const hm=new Float32Array(ww*wh);
-  if(maskTo(r,r.confidenceMasks&&r.confidenceMasks.length>1?1:0,hm,ww,wh,false)){hair=hm;HairRefine.fuse(person,hair,ww,wh)}
-  closeMasks(r);
- }
- const doEnh=document.getElementById('enhance').value==='1';
- const lut=doEnh?enhanceLut(sctx.getImageData(0,0,ww,wh).data,ww,wh,person):null;   // تحسين عام يُحسب مرة واحدة
- small.width=small.height=0;
- // ---- مرحلة الصقل بدقة كاملة (شرائح) ----
- const f=Math.max(FW,FH)/1920,base=refineOptions(true,mode),o=Object.assign({},base);   // القيم معايَرة على 1920
- o.radius=Math.max(1,Math.round(base.radius*f));o.band=Math.max(2,Math.round(base.band*f));
- o.decontamRadius=Math.max(2,Math.round(base.decontamRadius*f));
- o.choke=base.choke?Math.max(1,Math.round(base.choke*f)):0;
- o.temporal=0;o.resetTemporal=true;
- if(useM){o.lo=0.12;o.hi=0.88;o.loHair=0.12;o.hiHair=0.88;o.choke=Math.max(1,Math.round(f))}
- const sharpR=Math.max(1,Math.round(2*f));
- o.hasSoft=!!hair;o.extraMargin=lut?sharpR:0;
- const plan=HairRefine.planStrips(FW,FH,o,2.4e6),SH=plan.SH;
- const fg=document.createElement('canvas');fg.width=FW;fg.height=FH;const fgx=fg.getContext('2d');
- const st=document.createElement('canvas');st.width=FW;st.height=SH;const stx=st.getContext('2d',{willReadFrequently:true});
- const pS=new Float32Array(FW*SH),hS=hair?new Float32Array(FW*SH):null;
- const sc2=Math.max(FW/Sw,FH/Sh),dx2=(FW-Sw*sc2)/2,dy2=(FH-Sh*sc2)/2;
- for(let i=0;i<plan.strips.length;i++){
-  const {y0,y1,s:ys}=plan.strips[i];
-  statusEl.textContent='● عزل الشعر بدقة '+FW+'×'+FH+' ('+(i+1)+'/'+plan.strips.length+')';
-  await sleep(0);   // يترك للواجهة فرصة التحديث
-  stx.setTransform(1,0,0,1,0,0);stx.clearRect(0,0,FW,SH);stx.imageSmoothingQuality='high';
-  const srcW=FW/sc2,srcH=SH/sc2,srcX=Math.max(0,Math.min(Sw-srcW,-dx2/sc2)),srcY=Math.max(0,Math.min(Sh-srcH,(ys-dy2)/sc2));
-  if(mirror){stx.translate(FW,0);stx.scale(-1,1)}
-  stx.drawImage(bmp,srcX,srcY,srcW,srcH,0,0,FW,SH);
-  const img=stx.getImageData(0,0,FW,SH);
-  HairRefine.resizeMaskRegion(person,ww,wh,pS,FW,FH,ys,SH,false);
-  if(hS)HairRefine.resizeMaskRegion(hair,ww,wh,hS,FW,FH,ys,SH,false);
-  o.soft=hS;
-  HairRefine.process(img.data,pS,FW,SH,o);
-  if(lut)enhanceApply(img.data,FW,SH,lut,sharpR);
-  fgx.putImageData(img,0,ys,0,y0-ys,FW,y1-y0);
- }
- st.width=st.height=0;
- // ---- التركيب النهائي مع الخلفية ----
- statusEl.textContent='● تركيب الصورة النهائية...';
- await sleep(0);
- const out=document.createElement('canvas');out.width=FW;out.height=FH;const ox=out.getContext('2d');
- paintBackground(ox,FW,FH);
- const sW=FW*subjectZoom,sH=FH*subjectZoom,sX=(FW-sW)/2,sY=(FH-sH)/2+(subjectPosition/100)*FH;
- ox.save();ox.filter='brightness('+subjectLight+') contrast(1.06)';ox.imageSmoothingQuality='high';ox.drawImage(fg,sX,sY,sW,sH);ox.restore();
- fg.width=fg.height=0;sceneCache={};   // تحرير الذاكرة
- return out;
-}
-async function saveCanvas(cv){
- const q=parseFloat(document.getElementById('quality').value);pendingThumb=makeThumb(cv);
- const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',q));
- if(!blob)throw new Error('تعذر ترميز الصورة');
- if(NB&&NB.imageBegin){
-  statusEl.textContent='● جارٍ حفظ الصورة...';
-  let ok=false;
-  try{
-   if(NB.imageBegin()){
-    const CH=3*512*1024;
-    for(let o=0;o<blob.size;o+=CH){NB.imageChunk(bufToB64(new Uint8Array(await blob.slice(o,o+CH).arrayBuffer())))}
-    ok=true;
-   }
-  }catch(e){console.warn(e)}
-  NB.imageEnd(ok);
- }else{
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
- }
-}
-async function captureNativeStill(){
- stillBusy=true;
- try{
-  await sleep(40);   // يسمح لإطار معاينة جارٍ بالانتهاء قبل بدء المعالجة الثقيلة
-  const outLong=Number(document.getElementById('outRes').value)||2880;
-  statusEl.textContent='● الالتقاط بدقة الحساس...';
-  await new Promise((res,rej)=>{
-   const t=setTimeout(()=>rej(new Error('انتهت مهلة الالتقاط')),20000);
-   window.onStillReady=(ok,w,h,msg)=>{clearTimeout(t);ok?res():rej(new Error(msg||'فشل الالتقاط'))};
-   NB.camCapture(outLong);
-  });
-  const resp=await fetch('/capture/still.jpg?'+Date.now(),{cache:'no-store'});
-  const bmp=await createImageBitmap(await resp.blob());
-  let out;
-  try{out=await renderStill(bmp,outLong)}finally{bmp.close()}
-  await saveCanvas(out);
-  out.width=out.height=0;
- }finally{stillBusy=false}
-}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stopCamera(true)});
-window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());if(nativeCam&&NB)try{NB.camStop()}catch(e){}});
+window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
 resizeCanvas();paintBackground(ctx,canvas.width,canvas.height);
 </script>
 </body></html>

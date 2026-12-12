@@ -204,49 +204,7 @@
     }
   }
 
-  // نفس resizeMask لكن لشريط أفقي فقط من الهدف: الصفوف [ys, ys+rh) من لوحة dw×dh.
-  // يسمح بتكبير القناع الخشن إلى دقة الحساس الكاملة شريحةً شريحة دون تخصيص مصفوفة ضخمة.
-  function resizeMaskRegion(src, sw, sh, dst, dw, dh, ys, rh, invert) {
-    const xa = new Int32Array(dw), xb = new Int32Array(dw), xt = new Float32Array(dw);
-    for (let x = 0; x < dw; x++) {
-      const fx = (x + 0.5) * sw / dw - 0.5, x0 = Math.max(0, Math.min(sw - 1, Math.floor(fx)));
-      xa[x] = x0; xb[x] = Math.min(sw - 1, x0 + 1); xt[x] = Math.max(0, fx - x0);
-    }
-    for (let j = 0; j < rh; j++) {
-      const fy = (ys + j + 0.5) * sh / dh - 0.5, y0 = Math.max(0, Math.min(sh - 1, Math.floor(fy))), y1 = Math.min(sh - 1, y0 + 1), ty = Math.max(0, fy - y0);
-      const r0 = y0 * sw, r1 = y1 * sw, o = j * dw;
-      for (let x = 0; x < dw; x++) {
-        const tx = xt[x], a = src[r0 + xa[x]], b = src[r0 + xb[x]], c = src[r1 + xa[x]], d = src[r1 + xb[x]];
-        const v = (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
-        dst[o + x] = invert ? 1 - v : v;
-      }
-    }
-  }
-
-  // أكبر مسافة يعتمد عليها ناتج بكسل واحد في process (بالبكسل): الفلتر الموجَّه (2×نصف القطر) أو الحزام أو منطقة الشعر،
-  // ثم choke ثم إزالة التلوّن ثم أي شحذ لاحق (o.extraMargin).
-  function stripMargin(o, w) {
-    const r = Math.max(1, Math.round(o.radius || 6)), band = Math.max(2, Math.round(o.band || 9));
-    const soft = o.hasSoft ? Math.max(2, Math.round(w * 0.008)) : 0;
-    const ch = o.choke ? Math.max(1, Math.round(o.choke)) : 0;
-    const dr = o.decontam ? Math.max(2, Math.round(o.decontamRadius || 5)) : 0;
-    return Math.max(2 * r, band, soft) + ch + dr + Math.round(o.extraMargin || 0) + 8;
-  }
-
-  // يقسّم صورة FW×FH إلى شرائح أفقية متداخلة. كل الشرائح بالارتفاع نفسه SH (فلا يُعاد تخصيص مصفوفات process)،
-  // ونُكتب فقط الصفوف [y0,y1) من كل شريحة؛ s هو صف بداية نافذة المعالجة.
-  function planStrips(FW, FH, o, maxPixels) {
-    const M = stripMargin(o, FW);
-    const SH = Math.max(Math.floor((maxPixels || 2.4e6) / FW), 2 * M + 128);
-    if (SH >= FH) return { M: 0, SH: FH, strips: [{ y0: 0, y1: FH, s: 0 }] };
-    const core = SH - 2 * M, strips = [];
-    for (let y0 = 0; y0 < FH; y0 += core) {
-      strips.push({ y0, y1: Math.min(FH, y0 + core), s: Math.min(Math.max(0, y0 - M), FH - SH) });
-    }
-    return { M, SH, strips };
-  }
-
-  const api = { process, extractMask, smoothstep, fuse, resizeMask, resizeMaskRegion, stripMargin, planStrips };
+  const api = { process, extractMask, smoothstep, fuse, resizeMask };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HairRefine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

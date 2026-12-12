@@ -123,7 +123,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   </div>
   <div class="settings">
     <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option><option value="9:16">طولي 9:16 (ملء الشاشة)</option></select></div>
-    <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
+    <div class="setting"><label>صيغة الحفظ</label><select id="quality"><option value="jpeg-1">JPEG — أعلى جودة</option><option value="png">PNG — دون فقدان</option><option value="jpeg-0.9">JPEG — حجم أصغر</option></select></div>
   </div>
 
   <h3>عزل الشعر</h3>
@@ -146,7 +146,10 @@ const statusEl=document.getElementById('status');
 const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
 const hairModeEl=document.getElementById('hairMode');
 const stopBtn=document.getElementById('stopBtn');
-let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false;
+let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false,stillSource=null;
+function activeFrameSource(){return stillSource||video}
+function activeFrameWidth(){const s=activeFrameSource();return stillSource?(s.naturalWidth||s.width):(s.videoWidth||0)}
+function activeFrameHeight(){const s=activeFrameSource();return stillSource?(s.naturalHeight||s.height):(s.videoHeight||0)}
 let countdownActive=false,cameraStarting=false,hqResolve=null,lastSize='';
 let frameCanvas=null,frameCtx=null,fgCanvas=null,fgCtx=null,maskCanvas=null,maskCtx=null,maskFloat=null;
 const ENGINE_FILES=['mediapipe/vision_bundle.mjs','mediapipe/wasm/vision_wasm_internal.js','mediapipe/wasm/vision_wasm_internal.wasm','mediapipe/wasm/vision_wasm_nosimd_internal.js','mediapipe/wasm/vision_wasm_nosimd_internal.wasm','models/selfie_multiclass_256x256.tflite','models/hair_segmenter.tflite'];
@@ -247,9 +250,9 @@ function paintBackground(c,w,h){
 }
 document.querySelectorAll('canvas[data-scene]').forEach(cv=>{try{SCENES[cv.dataset.scene](cv.getContext('2d'),cv.width,cv.height)}catch(e){console.warn(e)}});
 function resizeCanvas(){
- // لوحة إخراج 1920 بكسل على الضلع الطويل بدلاً من 1280/1600 السابقة.
+ // لوحة إخراج 2560 بكسل على الضلع الطويل لرفع دقة الصورة النهائية مع إبقاء حمل العزل ضمن حدود الهاتف.
  const r=document.getElementById('ratio').value.split(':').map(Number);
- const longSide=1920;
+ const longSide=2560;
  let w,h;
  if(r[0]>=r[1]){w=longSide;h=Math.round(longSide*r[1]/r[0]);}
  else{h=longSide;w=Math.round(longSide*r[0]/r[1]);}
@@ -323,10 +326,10 @@ mattingEl.addEventListener('change',async()=>{
  finally{modnetLoading=false}
 });
 async function runModnet(ww,wh){
- const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;
+ const source=activeFrameSource(),vw=activeFrameWidth(),vh=activeFrameHeight();if(!vw||!vh)return;
  const snap=document.createElement('canvas');snap.width=ww;snap.height=wh;const sx=snap.getContext('2d');
  const sc=Math.max(ww/vw,wh/vh),dw=vw*sc,dh=vh*sc,dx=(ww-dw)/2,dy=(wh-dh)/2;
- sx.save();if(cameraFacing==='user'){sx.translate(ww,0);sx.scale(-1,1)}sx.drawImage(video,dx,dy,dw,dh);sx.restore();
+ sx.save();if(cameraFacing==='user'){sx.translate(ww,0);sx.scale(-1,1)}sx.drawImage(source,dx,dy,dw,dh);sx.restore();
  const s=512/Math.min(ww,wh),iw=Math.max(32,Math.round(ww*s/32)*32),ih=Math.max(32,Math.round(wh*s/32)*32);
  const ic=document.createElement('canvas');ic.width=iw;ic.height=ih;const ix=ic.getContext('2d',{willReadFrequently:true});
  ix.imageSmoothingQuality='high';ix.drawImage(snap,0,0,iw,ih);
@@ -373,7 +376,7 @@ function maskTo(res,idx,out,ww,wh,invert){
 }
 function closeMasks(res){try{(res.confidenceMasks||[]).forEach(m=>m.close&&m.close())}catch(e){}}
 function onFrame(){
- const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;
+ const source=activeFrameSource(),vw=activeFrameWidth(),vh=activeFrameHeight();if(!vw||!vh)return;
  const w=canvas.width,h=canvas.height,hq=!!hqResolve,mode=hairModeEl.value;
  const longSide=hq?Math.max(w,h):(mode==='fast'?320:480),k=longSide/Math.max(w,h);
  const ww=Math.max(2,Math.round(w*k)),wh=Math.max(2,Math.round(h*k));
@@ -384,7 +387,7 @@ function onFrame(){
  const useM=hq&&modnet&&modnet.w===ww&&modnet.h===wh;
  fgCtx.save();fgCtx.clearRect(0,0,ww,wh);
  if(useM){fgCtx.drawImage(modnet.snap,0,0)}
- else{if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(video,dx,dy,dw,dh)}
+ else{if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(source,dx,dy,dw,dh)}
  fgCtx.restore();
  // إدخال التقطيع (بحد أقصى 640 للنهائي و384 للمعاينة)
  const sl=Math.min(hq?640:384,Math.max(ww,wh)),sk=sl/Math.max(ww,wh);
@@ -421,7 +424,7 @@ function onFrame(){
  if(hq){const rs=hqResolve;hqResolve=null;rs();}
  else if(!recorder)drawCompositionGuide();
 }
-function captureHQ(){return new Promise(res=>{hqResolve=res;setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},8000)})}
+function captureHQ(){return new Promise(res=>{hqResolve=res;if(stillSource){try{onFrame()}catch(e){console.warn(e)}}setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},20000)})}
 async function loop(){
  if(!running)return;
  if(video.readyState>=2&&segMulti&&!busy){busy=true;try{onFrame()}catch(e){console.warn(e)}busy=false}
@@ -455,7 +458,10 @@ async function startCamera(){
    }});
   video.srcObject=stream;await video.play();
   running=true;placeholder.style.display='none';flipBtn.disabled=false;captureBtn.disabled=false;
-  statusEl.textContent='● العزل المباشر يعمل · Offline';
+  const track=stream.getVideoTracks()[0];
+  const cameraSettings=track&&track.getSettings?track.getSettings():{};
+  const cameraResolution=(cameraSettings.width&&cameraSettings.height)?`${cameraSettings.width}×${cameraSettings.height}`:'تلقائية';
+  statusEl.textContent='● العزل يعمل · كاميرا '+cameraResolution+' · إخراج 2560px';
   loop();
  }catch(err){
   await stopCamera(false);
@@ -505,12 +511,29 @@ document.getElementById('vNext').addEventListener('click',()=>showViewer(viewIdx
 {let sx=null;viewerEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
  viewerEl.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>70)showViewer(viewIdx+(dx<0?1:-1))},{passive:true})}
 async function saveCurrentPhoto(){
- const q=parseFloat(document.getElementById('quality').value);pendingThumb=makeThumb();
- if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL('image/jpeg',q));}
- else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},'image/jpeg',q);}
+ const choice=document.getElementById('quality').value;pendingThumb=makeThumb();
+ const png=choice==='png',mime=png?'image/png':'image/jpeg',q=choice==='jpeg-0.9'?.9:1,ext=png?'png':'jpg';
+ if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL(mime,q));}
+ else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},mime,q);}
 }
+let nativePhotoBusy=false;
+function nativePhotoError(message){nativePhotoBusy=false;stillSource=null;alert('تعذر الالتقاط عالي الدقة: '+message);startCamera()}
+async function processNativePhoto(url){
+ const img=new Image();img.onload=async()=>{
+  try{
+   stillSource=img;modnet=null;
+   if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: معالجة الصورة الأصلية...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
+   await captureHQ();
+   await saveCurrentPhoto();
+  }catch(e){console.error(e);alert('حدث خطأ أثناء معالجة الصورة: '+(e.message||e))}
+  finally{stillSource=null;nativePhotoBusy=false;await startCamera();}
+ };
+ img.onerror=()=>nativePhotoError('تعذر قراءة الصورة الملتقطة');img.src=url;
+}
+window.onNativePhotoReady=processNativePhoto;
+window.onNativePhotoError=nativePhotoError;
 captureBtn.addEventListener('click',async()=>{
- if(!running||countdownActive)return;
+ if(!running||countdownActive||nativePhotoBusy)return;
  openSheet(false);
  if(recorder){stopRecording();return}
  const seconds=Number(document.getElementById('timer').value);
@@ -525,12 +548,17 @@ captureBtn.addEventListener('click',async()=>{
  }
  if(running&&captureMode==='video'){await startRecording();return}
  if(running){
-   captureBtn.disabled=true;statusEl.textContent='● معالجة الشعر بأعلى دقة...';
-   modnet=null;
-   if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: عزل بالذكاء الاصطناعي...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
-   await captureHQ();modnet=null;
-   await saveCurrentPhoto();   // toDataURL متزامن مباشرة بعد الإطار النهائي
-   if(running){captureBtn.disabled=false;statusEl.textContent='● العزل المباشر يعمل · Offline';}
+   captureBtn.disabled=true;nativePhotoBusy=true;statusEl.textContent='● التقاط الصورة الأصلية عبر CameraX...';
+   const B=window.AndroidPhotoStudio;
+   if(B&&B.captureHighRes){
+    await stopCamera(false);B.captureHighRes(cameraFacing);
+   }else{
+    nativePhotoBusy=false;captureBtn.disabled=false;
+    statusEl.textContent='● الالتقاط العادي';
+    modnet=null;
+    if(mattingEl.value==='modnet'&&modnetSess){try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
+    await captureHQ();modnet=null;await saveCurrentPhoto();
+   }
  }
 });
 document.getElementById('resetBtn').addEventListener('click',()=>{
@@ -542,7 +570,7 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  document.getElementById('timer').value='0';
  document.getElementById('gridMode').value='off';
  document.getElementById('ratio').value=defaultRatio();
- document.getElementById('quality').value='1';
+ document.getElementById('quality').value='jpeg-1';
  hairModeEl.value='pro';document.getElementById('enhance').value='1';mattingEl.value='off';applyModelOption();
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);

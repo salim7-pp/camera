@@ -30,6 +30,12 @@ import android.util.Base64;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.ImageCapture;
+import androidx.camera.core.ImageCaptureException;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.core.content.ContextCompat;
+import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -125,6 +131,10 @@ public class MainActivity extends ComponentActivity {
     private class OfflineAssetsHandler implements WebViewAssetLoader.PathHandler {
         @Override public WebResourceResponse handle(String path) {
             try {
+                if (path.startsWith("capture/")) {
+                    File f = new File(getCacheDir(), path);
+                    if (f.isFile()) return new WebResourceResponse("image/jpeg", null, new FileInputStream(f));
+                }
                 if (path.startsWith("mediapipe/")) {
                     File f = new File(getFilesDir(), path);
                     if (f.isFile()) {
@@ -177,6 +187,44 @@ public class MainActivity extends ComponentActivity {
     private void js(String code) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(code, null); }); }
 
     private class PhotoBridge {
+        // التقاط صورة ثابتة عبر CameraX بأعلى جودة متاحة من حساس الهاتف.
+        // تُعاد الصورة إلى WebView كملف محلي مؤقت كي يطبق عليها محرك العزل والخلفية.
+        @JavascriptInterface public void captureHighRes(String facing) {
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                js("window.onNativePhotoError&&window.onNativePhotoError('إذن الكاميرا غير ممنوح')");
+                return;
+            }
+            ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(MainActivity.this);
+            future.addListener(() -> {
+                try {
+                    ProcessCameraProvider provider = future.get();
+                    int lens = "environment".equalsIgnoreCase(facing) ? CameraSelector.LENS_FACING_BACK : CameraSelector.LENS_FACING_FRONT;
+                    CameraSelector selector = new CameraSelector.Builder().requireLensFacing(lens).build();
+                    ImageCapture capture = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setJpegQuality(100)
+                        .build();
+                    provider.unbindAll();
+                    provider.bindToLifecycle(MainActivity.this, selector, capture);
+                    File out = new File(getCacheDir(), "capture/GENIUS-HQ-" + System.currentTimeMillis() + ".jpg");
+                    File parent = out.getParentFile(); if (parent != null) parent.mkdirs();
+                    ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(out).build();
+                    capture.takePicture(options, ContextCompat.getMainExecutor(MainActivity.this), new ImageCapture.OnImageSavedCallback() {
+                        @Override public void onImageSaved(ImageCapture.OutputFileResults result) {
+                            try { provider.unbindAll(); } catch (Exception ignored) {}
+                            js("window.onNativePhotoReady&&window.onNativePhotoReady(" + JSONObject.quote("https://appassets.androidplatform.net/capture/" + out.getName()) + ")");
+                        }
+                        @Override public void onError(ImageCaptureException error) {
+                            try { provider.unbindAll(); } catch (Exception ignored) {}
+                            js("window.onNativePhotoError&&window.onNativePhotoError(" + JSONObject.quote(String.valueOf(error.getMessage())) + ")");
+                        }
+                    });
+                } catch (Exception e) {
+                    js("window.onNativePhotoError&&window.onNativePhotoError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+                }
+            }, ContextCompat.getMainExecutor(MainActivity.this));
+        }
+
         @JavascriptInterface public boolean ortReady() {
             for (String f : ORT_FILES) { File x = new File(getFilesDir(), "mediapipe/ort/" + f); if (!x.isFile() || x.length() < 1000) return false; }
             return true;
@@ -396,11 +444,16 @@ public class MainActivity extends ComponentActivity {
 
         @JavascriptInterface public void saveImage(String dataUrl) {
             try {
-                String payload = dataUrl.substring(dataUrl.indexOf(",") + 1);
-                byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
+                if (dataUrl == null || !dataUrl.startsWith("data:image/")) throw new Exception("صيغة الصورة غير صالحة");
+                boolean png = dataUrl.startsWith("data:image/png;");
+                String mime = png ? "image/png" : "image/jpeg";
+                String ext = png ? ".png" : ".jpg";
+                int comma = dataUrl.indexOf(',');
+                if (comma < 0) throw new Exception("بيانات الصورة ناقصة");
+                byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.Images.Media.DISPLAY_NAME, "GENIUS-PHOTO-" + System.currentTimeMillis() + ".jpg");
-                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, "GENIUS-PHOTO-" + System.currentTimeMillis() + ext);
+                values.put(MediaStore.Images.Media.MIME_TYPE, mime);
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GENIUS AI PHOTO STUDIO");
                     values.put(MediaStore.Images.Media.IS_PENDING, 1);
@@ -417,9 +470,10 @@ public class MainActivity extends ComponentActivity {
                     ready.put(MediaStore.Images.Media.IS_PENDING, 0);
                     getContentResolver().update(uri, ready, null, null);
                 }
-                lastUri = uri; lastMime = "image/jpeg";
+                lastUri = uri; lastMime = mime;
                 js("window.onSaved&&window.onSaved()");
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تم حفظ الصورة في معرض الهاتف", Toast.LENGTH_LONG).show());
+                final String savedType = png ? "PNG" : "JPEG";
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تم حفظ الصورة بصيغة " + savedType + " في معرض الهاتف", Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر حفظ الصورة: " + e.getMessage(), Toast.LENGTH_LONG).show());
             }

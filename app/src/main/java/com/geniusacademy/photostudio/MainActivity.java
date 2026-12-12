@@ -210,7 +210,17 @@ public class MainActivity extends ComponentActivity {
     private class PhotoBridge {
         // التقاط صورة ثابتة عبر CameraX بأعلى جودة متاحة من حساس الهاتف.
         // تُعاد الصورة إلى WebView كملف محلي مؤقت كي يطبق عليها محرك العزل والخلفية.
-        @JavascriptInterface public void captureHighRes(String facing) {
+        @JavascriptInterface public void captureHighRes(String facing) { captureWithFlash(facing, false); }
+
+        @JavascriptInterface public void setScreenBright(boolean on) {
+            runOnUiThread(() -> {
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = on ? 1f : -1f;
+                getWindow().setAttributes(lp);
+            });
+        }
+
+        @JavascriptInterface public void captureWithFlash(String facing, boolean flash) {
             if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 js("window.onNativePhotoError&&window.onNativePhotoError('إذن الكاميرا غير ممنوح')");
                 return;
@@ -224,6 +234,7 @@ public class MainActivity extends ComponentActivity {
                     ImageCapture capture = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                         .setJpegQuality(100)
+                        .setFlashMode(flash ? ImageCapture.FLASH_MODE_ON : ImageCapture.FLASH_MODE_OFF)
                         .build();
                     provider.unbindAll();
                     provider.bindToLifecycle(MainActivity.this, selector, capture);

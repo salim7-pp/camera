@@ -72,6 +72,21 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
 #resetBtn{border-color:#80663b;color:#f0d39b}
 .footer{text-align:center;color:#78879d;font-size:10px;margin:18px 0 0}
 #video{display:none}
+.fab{position:absolute;right:12px;z-index:6;border-radius:30px;background:#080d16d0;border:1px solid #ffffff40;font-size:12px;padding:10px 12px}
+.fab input{display:none}#flashBtn{bottom:58px}.upfab{bottom:108px}
+#flashBtn.on{background:#e8bd69;color:#18202b}
+.flashlayer{position:fixed;inset:0;z-index:12;pointer-events:none;display:none}
+.flashlayer.ring{display:block;box-shadow:inset 0 0 40px 34px #fffaf0}
+.flashlayer.full{display:block;background:#fffaf0;z-index:60}
+.editor{position:fixed;inset:0;z-index:55;background:#0b0f17;display:none;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.editor.show{display:flex}
+.ed-row{display:flex;gap:6px;padding:6px 8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.ed-row button,.ed-row .filebtn{padding:8px 10px;font-size:12px}
+.ed-row button.on{background:#e8bd69;color:#18202b}
+.ed-stage{flex:1;min-height:0;position:relative;background:repeating-conic-gradient(#242c39 0 25%,#1a212c 0 50%) 0 0/24px 24px}
+#edCanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:none}
+#edBusy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000b}
+.filebtn input{display:none}
 </style>
 </head>
 <body>
@@ -80,6 +95,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
     <canvas id="output" width="720" height="1280"></canvas>
     <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><button type="button" class="guide-toggle active" id="guideToggle" aria-pressed="true">◎ دليل الوقوف</button><span class="recpill" id="recTimer">● 00:00</span><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
     <svg class="pose-guide" id="poseGuide" viewBox="0 0 360 640" preserveAspectRatio="none" aria-hidden="true"><path class="guide-line" d="M180 48 C133 48 112 83 112 126 C112 169 139 195 180 195 C221 195 248 169 248 126 C248 83 227 48 180 48Z"/><path class="guide-soft" d="M145 139 Q180 155 215 139"/><path class="guide-line" d="M112 220 Q75 229 52 275 L28 385 M248 220 Q285 229 308 275 L332 385"/><path class="guide-line" d="M112 220 Q180 252 248 220 L270 440 Q180 478 90 440Z"/><path class="guide-soft" d="M180 205 L180 570 M62 470 Q180 510 298 470"/><path class="guide-line" d="M42 590 H318"/><text x="180" y="28" text-anchor="middle">ضع الرأس داخل الإطار</text><text x="180" y="620" text-anchor="middle">حافظ على ثبات الوقفة</text></svg>
+    <label class="fab upfab">✂️ قص صورة<input type="file" id="photoUpload" accept="image/*"></label>
+    <button type="button" class="fab" id="flashBtn" aria-pressed="false">⚡ الفلاش: مطفأ</button>
     <button class="thumb" id="thumbBtn" aria-label="فتح آخر صورة أو فيديو"></button>
     <div class="modes" id="modes"><button data-mode="photo" class="on">📷 صورة</button><button data-mode="video">🎥 فيديو</button></div>
     <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>GENIUS AI PHOTO STUDIO</b><small>اختر الخلفية من زر الإعدادات ثم شغّل الكاميرا.</small><button class="primary" id="startBtn">▶ تشغيل الكاميرا</button></div>
@@ -127,6 +144,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
     <div class="setting"><label>صيغة الحفظ</label><select id="quality"><option value="jpeg-1">JPEG — أعلى جودة</option><option value="png">PNG — دون فقدان</option><option value="jpeg-0.9">JPEG — حجم أصغر</option></select></div>
   </div>
 
+  <div class="settings"><div class="setting"><label>بعد التصوير</label><select id="review"><option value="1">مراجعة وتعديل قبل الحفظ</option><option value="0">حفظ مباشرة</option></select></div></div>
+
   <h3>عزل الشعر</h3>
   <div class="settings">
     <div class="setting"><label>وضع العزل</label><select id="hairMode"><option value="pro">احترافي (موصى به)</option><option value="fast">سريع (هواتف ضعيفة)</option><option value="off">عادي بدون تحسين</option></select></div>
@@ -136,10 +155,19 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.11 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.20 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
+<div class="flashlayer" id="flashLayer"></div>
+<div class="editor" id="editor">
+  <div class="ed-row" style="justify-content:space-between"><button id="edClose">✕ إغلاق</button><button id="edUndo">↶ تراجع</button><button id="edReset">↺ الموضع</button><button id="edSave" class="primary">💾 حفظ</button></div>
+  <div class="ed-stage"><canvas id="edCanvas"></canvas><div id="edBusy">✨ جارٍ عزل الشخص وتنظيف الصورة…</div></div>
+  <div class="ed-row"><button data-tool="move">✋ تحريك</button><button data-tool="erase">🧽 مسح</button><button data-tool="restore">🖌 استرجاع</button><button id="edZoomOut">➖</button><button id="edZoomIn">➕</button></div>
+  <div class="ed-row" id="edBrushRow">حجم الفرشاة <input id="edBrush" type="range" min="4" max="50" value="18" style="accent-color:#e8bd69"></div>
+  <div class="ed-row"><label class="filebtn">🖼 خلفية من الجهاز<input type="file" id="edBgFile" accept="image/*"></label><button data-edbg="gradient">استوديو</button><button data-edbg="blue">أزرق</button><button data-edbg="spring">ربيع</button><button data-edbg="winter">شتاء</button><button data-edbg="none">شفافة</button></div>
+</div>
 <script src="hair_refine.js"></script>
+<script src="cleanup.js"></script>
 <script>
 const canvas=document.getElementById('output'),ctx=canvas.getContext('2d');
 const video=document.getElementById('video'),placeholder=document.getElementById('placeholder');
@@ -251,7 +279,7 @@ const SCENES={
 };
 let sceneCache={};
 function paintBackground(c,w,h){
-  if(bgImage){c.drawImage(bgImage,0,0,w,h);return}
+  if(bgImage){const k=Math.max(w/bgImage.width,h/bgImage.height);c.drawImage(bgImage,(w-bgImage.width*k)/2,(h-bgImage.height*k)/2,bgImage.width*k,bgImage.height*k);return}
   if(SCENES[bgKind]){
    const k=bgKind+'|'+w+'x'+h;let cc=sceneCache[k];
    if(!cc){if(Object.keys(sceneCache).length>5)sceneCache={};cc=document.createElement('canvas');cc.width=w;cc.height=h;SCENES[bgKind](cc.getContext('2d'),w,h);sceneCache[k]=cc}
@@ -435,6 +463,7 @@ function onFrame(){
  const o=refineOptions(hq,mode);o.resetTemporal=reset;if(gotHair)o.soft=hairF;
  if(useM){o.lo=0.12;o.hi=0.88;o.loHair=0.12;o.hiHair=0.88;o.choke=1}
  HairRefine.process(img.data,personF,ww,wh,o);
+ if(hq)MaskCleanup.clean(img.data,ww,wh);
  if(hq&&document.getElementById('enhance').value==='1')enhanceSubject(img.data,ww,wh);
  fgCtx.putImageData(img,0,0);
  const t=frameCtx;t.clearRect(0,0,w,h);
@@ -451,11 +480,23 @@ async function loop(){
  if(video.readyState>=2&&segMulti&&!busy){busy=true;try{onFrame()}catch(e){console.warn(e)}busy=false}
  if(running)requestAnimationFrame(loop);
 }
+/* ---------- الفلاش: ضوء الهاتف للخلفية، وإضاءة الشاشة للأمامية ---------- */
+let flashOn=false;
+const flashBtn=document.getElementById('flashBtn'),flashLayer=document.getElementById('flashLayer');
+function setBright(on){const B=window.AndroidPhotoStudio;if(B&&B.setScreenBright)B.setScreenBright(on)}
+async function applyFlash(){
+ const front=cameraFacing==='user',track=stream&&stream.getVideoTracks()[0];
+ flashLayer.className='flashlayer'+(running&&flashOn&&front?' ring':'');setBright(running&&flashOn&&front);
+ if(track&&!front){try{await track.applyConstraints({advanced:[{torch:flashOn}]})}catch(e){console.warn(e);if(flashOn)statusEl.textContent='● ضوء المعاينة غير مدعوم، الفلاش يعمل عند التصوير'}}
+}
+function flashOff(){flashLayer.className='flashlayer';setBright(false)}
+flashBtn.addEventListener('click',()=>{flashOn=!flashOn;flashBtn.classList.toggle('on',flashOn);flashBtn.setAttribute('aria-pressed',String(flashOn));flashBtn.textContent='⚡ الفلاش: '+(flashOn?'يعمل':'مطفأ');applyFlash()});
 async function stopCamera(updateUI=true){
  if(recorder)stopRecording();
  running=false;busy=false;hqResolve=null;
  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
  video.pause();video.srcObject=null;
+ flashLayer.className='flashlayer';if(updateUI)setBright(false);
  if(updateUI){
   flipBtn.disabled=true;captureBtn.disabled=true;
   placeholder.style.display='flex';statusEl.textContent='● الكاميرا متوقفة';
@@ -483,6 +524,7 @@ async function startCamera(){
   const cameraSettings=track&&track.getSettings?track.getSettings():{};
   const cameraResolution=(cameraSettings.width&&cameraSettings.height)?`${cameraSettings.width}×${cameraSettings.height}`:'تلقائية';
   statusEl.textContent='● العزل يعمل · كاميرا '+cameraResolution+' · إخراج 2560px';
+  applyFlash();
   loop();
  }catch(err){
   await stopCamera(false);
@@ -538,7 +580,7 @@ async function saveCurrentPhoto(){
  else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},mime,q);}
 }
 let nativePhotoBusy=false;
-function nativePhotoError(message){nativePhotoBusy=false;stillSource=null;alert('تعذر الالتقاط عالي الدقة: '+message);startCamera()}
+function nativePhotoError(message){flashOff();nativePhotoBusy=false;stillSource=null;alert('تعذر الالتقاط عالي الدقة: '+message);startCamera()}
 async function processNativePhoto(url){
  const img=new Image();img.onload=async()=>{
   try{
@@ -547,8 +589,9 @@ async function processNativePhoto(url){
    modnet=null;
    statusEl.textContent=`● معالجة الصورة الأصلية ${dims.sourceWidth}×${dims.sourceHeight} → ${dims.outputWidth}×${dims.outputHeight}`;
    if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: معالجة الصورة عالية الدقة...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
-   await captureHQ();
-   await saveCurrentPhoto();
+   flashOff();
+   if(document.getElementById('review').value==='1'){modnet=null;stillSource=null;await openPhotoEditor(img,{w:canvas.width,h:canvas.height,mirror:cameraFacing==='user',s:subjectZoom,y:subjectPosition/100});}
+   else{await captureHQ();await saveCurrentPhoto();}
   }catch(e){console.error(e);alert('حدث خطأ أثناء معالجة الصورة: '+(e.message||e))}
   finally{stillSource=null;resizeCanvas();nativePhotoBusy=false;await startCamera();}
  };
@@ -575,7 +618,9 @@ captureBtn.addEventListener('click',async()=>{
    captureBtn.disabled=true;nativePhotoBusy=true;statusEl.textContent='● التقاط الصورة الأصلية عبر CameraX...';
    const B=window.AndroidPhotoStudio;
    if(B&&B.captureHighRes){
-    await stopCamera(false);B.captureHighRes(cameraFacing);
+    await stopCamera(false);
+    if(flashOn&&cameraFacing==='user'){flashLayer.className='flashlayer full';await new Promise(r=>setTimeout(r,350));}
+    if(B.captureWithFlash)B.captureWithFlash(cameraFacing,flashOn&&cameraFacing!=='user');else B.captureHighRes(cameraFacing);
    }else{
     nativePhotoBusy=false;captureBtn.disabled=false;
     statusEl.textContent='● الالتقاط العادي';
@@ -665,4 +710,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)st
 window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
 resizeCanvas();paintBackground(ctx,canvas.width,canvas.height);
 </script>
+<script src="editor.js"></script>
 </body></html>

@@ -3,99 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#101522">
+<meta name="theme-color" content="#000000">
 <title>GENIUS AI PHOTO STUDIO</title>
 <style>
-:root{--bg:#0c111c;--panel:#151d2b;--panel2:#1c2738;--gold:#e8bd69;--text:#f5f7fb;--muted:#a9b5c7;--line:#2a374b}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2a40 0,#0c111c 55%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;min-height:100vh}
-.app{max-width:900px;margin:auto;padding:18px 14px 30px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
-.brand{display:flex;align-items:center;gap:11px}.logo{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,#f4d48e,#b57b32);display:grid;place-items:center;color:#18202c;font-weight:900;font-size:22px;box-shadow:0 8px 25px #0005}
-h1{font-size:17px;letter-spacing:.5px;margin:0}.sub{font-size:11px;color:var(--muted);margin-top:3px}.live{font-size:11px;color:#a7e5c1;border:1px solid #2f7554;border-radius:30px;padding:7px 10px}
-h2{font-size:15px;margin:0 0 12px}.studio{background:#080c13;border:1px solid #344158;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px #0006}
-.stage{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#26364b,#101722);display:grid;place-items:center;overflow:hidden}
-#output{width:100%;height:100%;object-fit:contain;display:block}
-.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#d5dfed;text-align:center;padding:20px;pointer-events:none}
-.placeholder .cam{font-size:45px}.placeholder small{color:#a9b5c7;max-width:250px;line-height:1.7}
-.stage-tools{position:absolute;left:12px;top:12px;display:flex;gap:7px}.pill{background:#080d16c9;border:1px solid #ffffff24;border-radius:30px;padding:7px 10px;font-size:11px;color:#fff;backdrop-filter:blur(8px)}
-.controls{padding:14px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:#111927}
-button,.filebtn{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--panel2);color:var(--text);font-weight:650;font-size:13px;cursor:pointer}
-button.primary{background:linear-gradient(135deg,#f2d18b,#c18a43);color:#1a202b;border:0}
-button:disabled{opacity:.45;cursor:not-allowed}.grow{flex:1}#resetBtn{border-color:#80663b;color:#f0d39b}
-.section{margin-top:17px;background:#121a28;border:1px solid #273449;border-radius:18px;padding:15px}
+:root{--panel:#121a28;--panel2:#1c2738;--gold:#e8bd69;--text:#f5f7fb;--muted:#a9b5c7;--line:#2a374b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#000;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.app{position:fixed;inset:0;display:flex;flex-direction:column;background:#000}
+.stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+#output{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;pointer-events:none}
+.live{font-size:11px;color:#a7e5c1;background:#080d16b8;border:1px solid #2f7554;border-radius:30px;padding:7px 11px;backdrop-filter:blur(8px)}
+.pill{background:#080d16b8;border:1px solid #ffffff24;border-radius:30px;padding:7px 11px;font-size:11px;color:#fff;backdrop-filter:blur(8px)}
+.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;text-align:center;padding:20px;pointer-events:none;z-index:4}
+.placeholder .cam{font-size:46px}.placeholder small{color:#d5dfed;max-width:260px;line-height:1.7}
+#startBtn{pointer-events:auto;margin-top:6px;padding:13px 26px;font-size:15px}
+.bar{display:flex;align-items:center;justify-content:space-between;direction:ltr;padding:14px 30px calc(14px + env(safe-area-inset-bottom,0px));background:#000;z-index:6}
+button,.filebtn{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--panel2);color:var(--text);font-weight:650;font-size:13px;cursor:pointer;font-family:inherit}
+button.primary{background:linear-gradient(135deg,#f2d18b,#c18a43);color:#1a202b;border:0;border-radius:30px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.iconbtn{width:54px;height:54px;border-radius:50%;padding:0;display:grid;place-items:center;background:#ffffff1c;border:1px solid #ffffff30}
+.iconbtn svg{width:26px;height:26px;stroke:#fff;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.shutter{width:78px;height:78px;border-radius:50%;padding:0;background:transparent;border:4px solid #fff;position:relative}
+.shutter::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff;transition:inset .1s}
+.shutter:active:not(:disabled)::after{inset:10px}
+.backdrop{position:fixed;inset:0;background:#0008;z-index:15;display:none}.backdrop.show{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:80vh;overflow-y:auto;background:var(--panel);border-top:1px solid #273449;border-radius:22px 22px 0 0;padding:14px 14px calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .25s ease;z-index:20}
+.sheet.open{transform:none}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sheet-head h2{font-size:16px;margin:0}
+.closebtn{width:38px;height:38px;border-radius:50%;padding:0;font-size:18px}
+h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.hint{font-size:11px;color:var(--muted);line-height:1.7}
-.bggrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
-.bgitem{height:76px;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;background:#26364a}
+.bggrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.bgitem{height:70px;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;position:relative;background:#26364a}
 .bgitem.selected{border-color:var(--gold);box-shadow:0 0 0 2px #e8bd6930}
-.bgitem img{width:100%;height:100%;object-fit:cover}.bgitem span{position:absolute;bottom:4px;right:5px;font-size:10px;background:#0009;padding:3px 6px;border-radius:7px}
+.bgitem canvas{width:100%;height:100%;display:block}
+.bgitem span{position:absolute;bottom:3px;right:4px;font-size:10px;background:#000a;padding:2px 6px;border-radius:7px}
 .upload{display:inline-flex;align-items:center;gap:7px;color:var(--gold);font-size:12px;cursor:pointer}.upload input{display:none}
-.settings{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.setting{flex:1;min-width:130px}.setting label{font-size:11px;color:var(--muted);display:block;margin-bottom:7px}.setting select{width:100%;padding:10px;background:#0d1420;color:white;border:1px solid var(--line);border-radius:10px}
-.footer{text-align:center;color:#78879d;font-size:10px;margin:17px 0 0}
+.settings{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}.setting{flex:1;min-width:130px}.setting label{font-size:11px;color:var(--muted);display:block;margin-bottom:7px}.setting select{width:100%;padding:10px;background:#0d1420;color:white;border:1px solid var(--line);border-radius:10px}
+.actions{display:flex;gap:9px;margin-top:16px}.actions button{flex:1}
+#resetBtn{border-color:#80663b;color:#f0d39b}
+.footer{text-align:center;color:#78879d;font-size:10px;margin:18px 0 0}
 #video{display:none}
-.studio.full{position:fixed;inset:0;z-index:100;border-radius:0;border:0;display:flex;flex-direction:column;background:#000}
-.studio.full .stage{flex:1;aspect-ratio:auto;min-height:0;border-radius:0}
-.studio.full .controls{padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));gap:6px}
-.studio.full .controls button{padding:9px 6px;font-size:12px}
-@media(max-width:520px){.app{padding:14px 10px}.bggrid{grid-template-columns:repeat(4,1fr)}.bgitem{height:66px}.controls button{flex:1}.top{align-items:flex-start}}
 </style>
 </head>
 <body>
 <div class="app">
-  <header class="top">
-    <div class="brand"><div class="logo">G</div><div><h1>GENIUS AI PHOTO STUDIO</h1><div class="sub">استوديو التصوير الافتراضي · GENIUS ACADEMY</div></div></div>
-    <div class="live" id="status">● جاهز للتشغيل</div>
-  </header>
+  <div class="stage">
+    <canvas id="output" width="720" height="1280"></canvas>
+    <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
+    <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>GENIUS AI PHOTO STUDIO</b><small>اختر الخلفية من زر الإعدادات ثم شغّل الكاميرا.</small><button class="primary" id="startBtn">▶ تشغيل الكاميرا</button></div>
+    <div id="countdown" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:96px;font-weight:900;color:white;text-shadow:0 5px 25px #000;background:#0002;pointer-events:none;z-index:7"></div>
+  </div>
+  <div class="bar">
+    <button class="iconbtn" id="settingsBtn" aria-label="الإعدادات"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="shutter" id="captureBtn" aria-label="التقاط الصورة" disabled></button>
+    <button class="iconbtn" id="flipBtn" aria-label="تبديل الكاميرا" disabled><svg viewBox="0 0 24 24"><path d="M3 8a3 3 0 0 1 3-3h2l1.5-2h5L16 5h2a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><path d="M15.5 11.5a3.5 3.5 0 0 0-6.2-1.3M8.5 13.5a3.5 3.5 0 0 0 6.2 1.3"/><path d="M9.5 8.8v1.6H8M14.5 16.2v-1.6H16"/></svg></button>
+  </div>
+</div>
 
-  <div class="studio" id="studio">
-    <div class="stage">
-      <canvas id="output" width="1280" height="960"></canvas>
-      <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>اختر خلفية ثم افتح الكاميرا</b><small>سيظهر الشخص معزولاً فوق الخلفية المختارة في معاينة مباشرة.</small></div>
-      <div class="stage-tools"><span class="pill" id="modeLabel">معاينة الاستوديو</span><span class="pill">AI CUTOUT</span></div>
-      <div id="countdown" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:84px;font-weight:900;color:white;text-shadow:0 5px 25px #000;background:#0002;pointer-events:none"></div>
-    </div>
-    <div class="controls">
-      <button class="primary grow" id="startBtn">▶ تشغيل الكاميرا</button>
-      <button id="flipBtn" disabled>⇄ تبديل الكاميرا</button>
-      <button id="captureBtn" disabled>● التقاط الصورة</button>
-      <button id="fullBtn">⛶ ملء الشاشة</button>
-      <button id="resetBtn">↺ إعادة الضبط</button>
-    </div>
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-head"><h2>الإعدادات</h2><button class="closebtn" id="closeSheet" aria-label="إغلاق">✕</button></div>
+  <div class="row"><h3 style="margin:8px 0">خلفية الاستوديو</h3><label class="upload">＋ إضافة صورة من الهاتف<input type="file" id="bgUpload" accept="image/*"></label></div>
+  <div class="bggrid" id="bggrid">
+    <div class="bgitem selected" data-bg="gradient"><div style="height:100%;background:linear-gradient(135deg,#1d4260,#c4a77a 55%,#26374b)"></div><span>استوديو</span></div>
+    <div class="bgitem" data-bg="class"><div style="height:100%;background:linear-gradient(120deg,#76583d,#d8b98c,#4a392e)"></div><span>قاعة دافئة</span></div>
+    <div class="bgitem" data-bg="blue"><div style="height:100%;background:radial-gradient(circle at 50% 35%,#6fa9cf,#173a67 70%)"></div><span>أزرق</span></div>
+    <div class="bgitem" data-bg="party"><div style="height:100%;background:radial-gradient(circle at 20% 20%,#f8d47b,transparent 25%),linear-gradient(135deg,#613d83,#df7b82,#274c77)"></div><span>احتفال</span></div>
+    <div class="bgitem" data-bg="winter"><canvas data-scene="winter" width="160" height="120"></canvas><span>شتاء ثلج</span></div>
+    <div class="bgitem" data-bg="autumn"><canvas data-scene="autumn" width="160" height="120"></canvas><span>خريف</span></div>
+    <div class="bgitem" data-bg="spring"><canvas data-scene="spring" width="160" height="120"></canvas><span>ربيع</span></div>
+    <div class="bgitem" data-bg="kids"><canvas data-scene="kids" width="160" height="120"></canvas><span>استوديو أطفال</span></div>
   </div>
 
-  <section class="section">
-    <div class="row"><h2>1. اختر خلفية الاستوديو</h2><label class="upload">＋ إضافة صورة من الهاتف<input type="file" id="bgUpload" accept="image/*"></label></div>
-    <div class="hint">اختر مشهداً مناسباً، وستظهر خلفية الاستوديو خلف الشخص أثناء التصوير.</div>
-    <div class="bggrid" id="bggrid">
-      <div class="bgitem selected" data-bg="gradient"><div style="height:100%;background:linear-gradient(135deg,#1d4260,#c4a77a 55%,#26374b)"></div><span>استوديو</span></div>
-      <div class="bgitem" data-bg="class"><div style="height:100%;background:linear-gradient(120deg,#76583d,#d8b98c,#4a392e)"></div><span>قاعة دافئة</span></div>
-      <div class="bgitem" data-bg="blue"><div style="height:100%;background:radial-gradient(circle at 50% 35%,#6fa9cf,#173a67 70%)"></div><span>أزرق</span></div>
-      <div class="bgitem" data-bg="party"><div style="height:100%;background:radial-gradient(circle at 20% 20%,#f8d47b,transparent 25%),linear-gradient(135deg,#613d83,#df7b82,#274c77)"></div><span>احتفال</span></div>
-    </div>
-    <div class="settings">
-      <div class="setting"><label>حجم الشخص <span id="zoomValue">100%</span></label><input id="subjectZoom" type="range" min="80" max="135" value="100" style="width:100%;accent-color:#e8bd69"></div>
-      <div class="setting"><label>موضع الشخص عمودياً <span id="positionValue">0</span></label><input id="subjectPosition" type="range" min="-20" max="20" value="0" style="width:100%;accent-color:#e8bd69"></div>
-      <div class="setting"><label>إضاءة الشخص <span id="lightValue">100%</span></label><input id="subjectLight" type="range" min="80" max="125" value="100" style="width:100%;accent-color:#e8bd69"></div>
-    </div>
-    <div class="settings">
-      <div class="setting"><label>مؤقت التصوير</label><select id="timer"><option value="0">بدون مؤقت</option><option value="3">3 ثوانٍ</option><option value="5">5 ثوانٍ</option><option value="10">10 ثوانٍ</option></select></div>
-      <div class="setting"><label>مساعد التكوين</label><select id="gridMode"><option value="off">إخفاء الشبكة</option><option value="thirds">قاعدة الأثلاث</option><option value="center">علامة المنتصف</option></select></div>
-    </div>
-    <div class="settings">
-      <div class="setting"><label>عزل الشعر</label><select id="hairMode"><option value="pro">احترافي (موصى به)</option><option value="fast">سريع (هواتف ضعيفة)</option><option value="off">عادي بدون تحسين</option></select></div>
-      <div class="setting"><label>تفاصيل حواف الشعر <span id="hairValue">60%</span></label><input id="hairDetail" type="range" min="0" max="100" value="60" style="width:100%;accent-color:#e8bd69"></div>
-    </div>
-    <div class="settings">
-      <div class="setting"><label>تنظيف الحواف <span id="edgeValue">60%</span></label><input id="edgeClean" type="range" min="0" max="100" value="60" style="width:100%;accent-color:#e8bd69"></div>
-    </div>
-    <div class="settings">
-      <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option><option value="9:16">طولي 9:16 (ملء الشاشة)</option></select></div>
-      <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
-    </div>
-  </section>
-  <section class="section">
-    <h2>2. خطوات التصوير</h2>
-    <div class="hint">محرك العزل يعمل محلياً على الهاتف بدون إنترنت.<br>① اختر الخلفية · ② اسمح باستخدام الكاميرا · ③ قف أمام الكاميرا مع إضاءة جيدة · ④ اضغط «التقاط الصورة».<br>لأفضل قصّ للشعر والأطراف، اجعل الشخص واضحاً والخلفية الحقيقية مختلفة اللون عن الملابس.</div>
-  </section>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.4 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <h3>الشخص</h3>
+  <div class="settings">
+    <div class="setting"><label>حجم الشخص <span id="zoomValue">100%</span></label><input id="subjectZoom" type="range" min="80" max="135" value="100" style="width:100%;accent-color:#e8bd69"></div>
+    <div class="setting"><label>موضع الشخص عمودياً <span id="positionValue">0</span></label><input id="subjectPosition" type="range" min="-20" max="20" value="0" style="width:100%;accent-color:#e8bd69"></div>
+    <div class="setting"><label>إضاءة الشخص <span id="lightValue">100%</span></label><input id="subjectLight" type="range" min="80" max="125" value="100" style="width:100%;accent-color:#e8bd69"></div>
+  </div>
+
+  <h3>التصوير</h3>
+  <div class="settings">
+    <div class="setting"><label>مؤقت التصوير</label><select id="timer"><option value="0">بدون مؤقت</option><option value="3">3 ثوانٍ</option><option value="5">5 ثوانٍ</option><option value="10">10 ثوانٍ</option></select></div>
+    <div class="setting"><label>مساعد التكوين</label><select id="gridMode"><option value="off">إخفاء الشبكة</option><option value="thirds">قاعدة الأثلاث</option><option value="center">علامة المنتصف</option></select></div>
+  </div>
+  <div class="settings">
+    <div class="setting"><label>اتجاه الصورة</label><select id="ratio"><option value="4:3">أفقي 4:3</option><option value="3:4">عمودي 3:4</option><option value="1:1">مربع 1:1</option><option value="9:16">طولي 9:16 (ملء الشاشة)</option></select></div>
+    <div class="setting"><label>جودة الحفظ</label><select id="quality"><option value="1">عالية جداً</option><option value=".9">عالية</option><option value=".8">متوسطة</option></select></div>
+  </div>
+
+  <h3>عزل الشعر</h3>
+  <div class="settings">
+    <div class="setting"><label>وضع العزل</label><select id="hairMode"><option value="pro">احترافي (موصى به)</option><option value="fast">سريع (هواتف ضعيفة)</option><option value="off">عادي بدون تحسين</option></select></div>
+  </div>
+  <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
+
+  <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.5 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -104,7 +111,8 @@ const canvas=document.getElementById('output'),ctx=canvas.getContext('2d');
 const video=document.getElementById('video'),placeholder=document.getElementById('placeholder');
 const statusEl=document.getElementById('status');
 const startBtn=document.getElementById('startBtn'),flipBtn=document.getElementById('flipBtn'),captureBtn=document.getElementById('captureBtn');
-const hairModeEl=document.getElementById('hairMode'),hairDetailEl=document.getElementById('hairDetail');
+const hairModeEl=document.getElementById('hairMode');
+const stopBtn=document.getElementById('stopBtn');
 let stream=null,cameraFacing='user',running=false,bgImage=null,bgKind='gradient',busy=false;
 let countdownActive=false,cameraStarting=false,hqResolve=null,lastSize='';
 let frameCanvas=null,frameCtx=null,fgCanvas=null,fgCtx=null,maskCanvas=null,maskCtx=null,maskFloat=null;
@@ -132,26 +140,79 @@ const zoomControl=document.getElementById('subjectZoom'),positionControl=documen
 zoomControl.addEventListener('input',()=>{subjectZoom=Number(zoomControl.value)/100;document.getElementById('zoomValue').textContent=zoomControl.value+'%'});
 positionControl.addEventListener('input',()=>{subjectPosition=Number(positionControl.value);document.getElementById('positionValue').textContent=subjectPosition});
 lightControl.addEventListener('input',()=>{subjectLight=Number(lightControl.value)/100;document.getElementById('lightValue').textContent=lightControl.value+'%'});
-hairDetailEl.addEventListener('input',()=>{document.getElementById('hairValue').textContent=hairDetailEl.value+'%'});
-const edgeCleanEl=document.getElementById('edgeClean');
-edgeCleanEl.addEventListener('input',()=>{document.getElementById('edgeValue').textContent=edgeCleanEl.value+'%'});
-const studioEl=document.getElementById('studio'),fullBtn=document.getElementById('fullBtn');let prevRatio=null;
-function setFull(on){
- const ratioEl=document.getElementById('ratio');
- studioEl.classList.toggle('full',on);fullBtn.textContent=on?'✕ خروج':'⛶ ملء الشاشة';
- if(on){prevRatio=ratioEl.value;if(window.innerHeight>window.innerWidth&&ratioEl.value!=='9:16'){ratioEl.value='9:16';resizeCanvas();}}
- else if(prevRatio){ratioEl.value=prevRatio;prevRatio=null;resizeCanvas();}
- if(!running)paintBackground(ctx,canvas.width,canvas.height);
-}
-fullBtn.addEventListener('click',()=>setFull(!studioEl.classList.contains('full')));
+const sheetEl=document.getElementById('sheet'),backdropEl=document.getElementById('backdrop');
+function openSheet(on){sheetEl.classList.toggle('open',on);backdropEl.classList.toggle('show',on)}
+document.getElementById('settingsBtn').addEventListener('click',()=>openSheet(true));
+document.getElementById('closeSheet').addEventListener('click',()=>openSheet(false));
+backdropEl.addEventListener('click',()=>openSheet(false));
+function defaultRatio(){return window.innerHeight>window.innerWidth?'9:16':'4:3'}
+document.getElementById('ratio').value=defaultRatio();
 hairModeEl.addEventListener('change',()=>{applyModelOption()});
 const bgColors={gradient:['#173e5b','#c5a77a','#26364b'],class:['#3d2b24','#b88b61','#4d3d32'],blue:['#0d2d56','#4b91bd','#152d55'],party:['#583b7b','#d97d88','#263e6b']};
+function rngSeed(seed){let s=seed;return()=>(s=(s*16807)%2147483647)/2147483647}
+function skyGrad(c,w,h,stops){const g=c.createLinearGradient(0,0,0,h);stops.forEach(([o,col])=>g.addColorStop(o,col));c.fillStyle=g;c.fillRect(0,0,w,h)}
+function hill(c,w,h,baseY,amp,freq,phase,color){c.fillStyle=color;c.beginPath();c.moveTo(0,h);for(let x=0;x<=w;x+=Math.max(2,w/80))c.lineTo(x,baseY+Math.sin(x/w*Math.PI*2*freq+phase)*amp);c.lineTo(w,h);c.closePath();c.fill()}
+function circle(c,x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,Math.max(.5,r),0,Math.PI*2);c.fill()}
+function cloud(c,x,y,r){c.fillStyle='rgba(255,255,255,.92)';[[0,0,1],[.9,.15,.75],[-.9,.2,.7],[.35,-.45,.8]].forEach(([dx,dy,k])=>{c.beginPath();c.arc(x+dx*r,y+dy*r,r*k,0,Math.PI*2);c.fill()})}
+function pine(c,x,y,s,snow){c.fillStyle='#5f4029';c.fillRect(x-s*.06,y-s*.15,s*.12,s*.2);
+ [[0,1,.5],[.28,.78,.42],[.52,.56,.34]].forEach(([dy,k,hh])=>{const by=y-s*.15-dy*s*.8;c.fillStyle='#2f6b4f';c.beginPath();c.moveTo(x-s*.38*k,by);c.lineTo(x+s*.38*k,by);c.lineTo(x,by-s*hh*1.1);c.closePath();c.fill();
+  if(snow){c.fillStyle='#fff';c.beginPath();c.moveTo(x-s*.2*k,by-s*hh*.55);c.lineTo(x+s*.2*k,by-s*hh*.55);c.lineTo(x,by-s*hh*1.1);c.closePath();c.fill()}})}
+const SCENES={
+ winter(c,w,h){const u=w/1280,r=rngSeed(11);
+  skyGrad(c,w,h,[[0,'#8fbfe8'],[.65,'#e4f1fa'],[1,'#ffffff']]);
+  hill(c,w,h,h*.70,h*.035,1.1,.6,'#e9f3fb');
+  for(let i=0;i<7;i++){const x=(i+.3+r()*.4)/7*w;pine(c,x,h*(.74+r()*.05),h*(.15+r()*.07),true)}
+  hill(c,w,h,h*.82,h*.03,1.4,2,'#ffffff');
+  const sx=w*.86,sy=h*.9,sr=h*.05;circle(c,sx,sy,sr*1.2,'#fff');circle(c,sx,sy-sr*1.7,sr*.9,'#fff');circle(c,sx,sy-sr*3,sr*.65,'#fff');
+  circle(c,sx-sr*.2,sy-sr*3.1,sr*.07,'#222');circle(c,sx+sr*.2,sy-sr*3.1,sr*.07,'#222');
+  c.fillStyle='#f08a24';c.beginPath();c.moveTo(sx,sy-sr*3);c.lineTo(sx+sr*.6,sy-sr*2.9);c.lineTo(sx,sy-sr*2.8);c.fill();
+  c.fillStyle='#c83a3a';c.fillRect(sx-sr*.6,sy-sr*2.5,sr*1.2,sr*.18);
+  for(let i=0;i<150;i++)circle(c,r()*w,r()*h,(1.2+r()*3.2)*Math.max(u,.6),'rgba(255,255,255,'+(.6+r()*.35)+')')},
+ autumn(c,w,h){const r=rngSeed(23);
+  skyGrad(c,w,h,[[0,'#f2b66a'],[.6,'#fbe0b0'],[1,'#fff2d6']]);
+  circle(c,w*.78,h*.2,h*.07,'rgba(255,240,200,.9)');
+  hill(c,w,h,h*.68,h*.04,1,.4,'#d08a47');hill(c,w,h,h*.78,h*.035,1.3,1.8,'#a85a2a');
+  const cols=['#d9541e','#e8932b','#c23b22','#f0b43a'];
+  for(let i=0;i<6;i++){const x=(i+.4+r()*.3)/6*w,y=h*(.78+r()*.05),s=h*(.16+r()*.07);
+   c.fillStyle='#5a3a22';c.fillRect(x-s*.05,y-s*.55,s*.1,s*.6);
+   [[0,-.7,.32],[-.25,-.55,.24],[.25,-.55,.24],[0,-.5,.26]].forEach(([dx,dy,k],j)=>circle(c,x+dx*s,y+dy*s,k*s,cols[(i+j)%4]))}
+  hill(c,w,h,h*.9,h*.025,1.6,.2,'#7a4422');
+  for(let i=0;i<60;i++){const x=r()*w,y=r()*h,sz=h*(.012+r()*.014);c.save();c.translate(x,y);c.rotate(r()*6.28);c.fillStyle=cols[(r()*4)|0];c.beginPath();c.ellipse(0,0,sz,sz*.55,0,0,6.28);c.fill();c.restore()}},
+ spring(c,w,h){const r=rngSeed(37);
+  skyGrad(c,w,h,[[0,'#8fd0f5'],[.7,'#dff4ff'],[1,'#f4fcff']]);
+  const sg=c.createRadialGradient(w*.85,h*.14,2,w*.85,h*.14,h*.18);sg.addColorStop(0,'#fff6b0');sg.addColorStop(1,'rgba(255,246,176,0)');c.fillStyle=sg;c.fillRect(0,0,w,h);circle(c,w*.85,h*.14,h*.055,'#ffd94a');
+  const rc=['#ef5350','#ff9800','#ffe04a','#66bb6a','#42a5f5','#7e57c2'];
+  rc.forEach((col,i)=>{c.strokeStyle=col;c.lineWidth=h*.012;c.beginPath();c.arc(w*.2,h*.62,h*(.30-i*.012),Math.PI,0);c.stroke()});
+  cloud(c,w*.12,h*.33,h*.045);cloud(c,w*.62,h*.2,h*.05);cloud(c,w*.45,h*.4,h*.035);
+  hill(c,w,h,h*.70,h*.04,1.1,1,'#9bdc76');hill(c,w,h,h*.80,h*.035,1.5,3,'#62c04c');
+  const pc=['#ff5d8f','#ffd23f','#ffffff','#b06bff','#ff8a3d'];
+  for(let i=0;i<34;i++){const x=r()*w,y=h*(.80+r()*.18),s=h*(.022+r()*.02);c.strokeStyle='#2e8b3d';c.lineWidth=Math.max(1,s*.18);c.beginPath();c.moveTo(x,y+s*2.2);c.lineTo(x,y);c.stroke();
+   const col=pc[(r()*5)|0];for(let k=0;k<5;k++){const a=k/5*6.28;circle(c,x+Math.cos(a)*s*.6,y+Math.sin(a)*s*.6,s*.45,col)}circle(c,x,y,s*.35,'#ffcc00')}},
+ kids(c,w,h){const r=rngSeed(53);
+  skyGrad(c,w,h,[[0,'#ffe2ee'],[.55,'#e6ecff'],[1,'#d7f0ff']]);
+  const fy=h*.8;c.fillStyle='#f1dcbc';c.fillRect(0,fy,w,h-fy);
+  c.strokeStyle='rgba(120,80,40,.18)';c.lineWidth=Math.max(1,h*.002);for(let x=-w;x<w*2;x+=w/9){c.beginPath();c.moveTo(w/2+(x-w/2)*.6,fy);c.lineTo(x,h);c.stroke()}
+  const sp=c.createRadialGradient(w*.5,h*.35,5,w*.5,h*.35,w*.6);sp.addColorStop(0,'rgba(255,255,255,.55)');sp.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sp;c.fillRect(0,0,w,fy);
+  const bc=['#ff6b8a','#ffd23f','#4fc3f7','#7bd88f','#b388ff','#ff9a5a'];
+  c.strokeStyle='#8a6a4a';c.lineWidth=Math.max(1.5,h*.003);c.beginPath();c.moveTo(0,h*.05);for(let x=0;x<=w;x+=w/40)c.lineTo(x,h*.05+Math.sin(x/w*Math.PI)*h*.06);c.stroke();
+  const n=14;for(let i=0;i<n;i++){const x=(i+.5)/n*w,y=h*.05+Math.sin(x/w*Math.PI)*h*.06,s=w/n*.38;c.fillStyle=bc[i%6];c.beginPath();c.moveTo(x-s,y);c.lineTo(x+s,y);c.lineTo(x,y+s*1.5);c.closePath();c.fill()}
+  [[.07,.30],[.13,.42],[.93,.30],[.87,.44],[.05,.52],[.95,.54]].forEach(([bx,by],i)=>{const x=bx*w,y=by*h,rx=w*.04,ry=rx*1.25;c.strokeStyle='rgba(90,90,90,.55)';c.lineWidth=Math.max(1,h*.002);c.beginPath();c.moveTo(x,y+ry);c.quadraticCurveTo(x+rx*.4,y+ry*1.8,x,fy+h*.02);c.stroke();
+   c.fillStyle=bc[i%6];c.beginPath();c.ellipse(x,y,rx,ry,0,0,6.28);c.fill();circle(c,x-rx*.35,y-ry*.35,rx*.22,'rgba(255,255,255,.55)')});
+  for(let i=0;i<22;i++){const x=r()*w,y=r()*fy,s=h*(.008+r()*.012);c.fillStyle='rgba(255,210,70,.75)';c.beginPath();for(let k=0;k<10;k++){const a=k/10*6.28-1.57,rr=k%2?s*.45:s;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill()}
+  c.fillStyle='#fff';c.strokeStyle='#cfd6e2';c.lineWidth=2;[[.02],[.96]].forEach(([bx])=>{const x=bx*w;c.fillRect(x-w*.018,h*.62,w*.036,h*.18);c.strokeRect(x-w*.018,h*.62,w*.036,h*.18)})}
+};
+let sceneCache={};
 function paintBackground(c,w,h){
   if(bgImage){c.drawImage(bgImage,0,0,w,h);return}
+  if(SCENES[bgKind]){
+   const k=bgKind+'|'+w+'x'+h;let cc=sceneCache[k];
+   if(!cc){if(Object.keys(sceneCache).length>5)sceneCache={};cc=document.createElement('canvas');cc.width=w;cc.height=h;SCENES[bgKind](cc.getContext('2d'),w,h);sceneCache[k]=cc}
+   c.drawImage(cc,0,0);return}
   const colors=bgColors[bgKind]||bgColors.gradient;
   const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,colors[0]);g.addColorStop(.55,colors[1]);g.addColorStop(1,colors[2]);c.fillStyle=g;c.fillRect(0,0,w,h);
   const glow=c.createRadialGradient(w*.5,h*.28,5,w*.5,h*.28,w*.75);glow.addColorStop(0,'#ffffff30');glow.addColorStop(1,'#ffffff00');c.fillStyle=glow;c.fillRect(0,0,w,h);
 }
+document.querySelectorAll('canvas[data-scene]').forEach(cv=>{try{SCENES[cv.dataset.scene](cv.getContext('2d'),cv.width,cv.height)}catch(e){console.warn(e)}});
 function resizeCanvas(){
  const r=document.getElementById('ratio').value.split(':').map(Number);let w=1280,h=Math.round(1280*r[1]/r[0]);if(h>1600){h=1600;w=Math.round(h*r[0]/r[1])}canvas.width=w;canvas.height=h;
 }
@@ -197,8 +258,9 @@ async function initAI(){
  segMulti=await makeSegmenter(vision,'models/selfie_multiclass_256x256.tflite');
  segHair=await makeSegmenter(vision,'models/hair_segmenter.tflite');
 }
+const AUTO_HAIR=0.60,AUTO_EDGE=0.30;
 function refineOptions(hq,mode){
- const d=Number(hairDetailEl.value)/100,c=Number(edgeCleanEl.value)/100;
+ const d=AUTO_HAIR,c=AUTO_EDGE;   // قيم تلقائية: تفاصيل الشعر 60% · تنظيف الحواف 30%
  const eps=(hq?0.0006:0.0030)-d*(hq?0.0005:0.0026);   // أصغر = التصاق أدق بالحواف
  const scale=hq?2.0:1;
  const lo=0.28+0.22*c,hi=lo+0.50-0.34*c;               // تنظيف أعلى = حافة أحدّ وأقرب للشخص
@@ -264,7 +326,7 @@ async function stopCamera(updateUI=true){
  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
  video.pause();video.srcObject=null;
  if(updateUI){
-  startBtn.textContent='▶ تشغيل الكاميرا';flipBtn.disabled=true;captureBtn.disabled=true;
+  flipBtn.disabled=true;captureBtn.disabled=true;
   placeholder.style.display='flex';statusEl.textContent='● الكاميرا متوقفة';
  }
 }
@@ -279,7 +341,7 @@ async function startCamera(){
   statusEl.textContent='● طلب إذن الكاميرا...';
   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cameraFacing,width:{ideal:1280},height:{ideal:960}}});
   video.srcObject=stream;await video.play();
-  running=true;placeholder.style.display='none';startBtn.textContent='■ إيقاف الكاميرا';flipBtn.disabled=false;captureBtn.disabled=false;
+  running=true;placeholder.style.display='none';flipBtn.disabled=false;captureBtn.disabled=false;
   statusEl.textContent='● العزل المباشر يعمل · Offline';
   loop();
  }catch(err){
@@ -288,10 +350,8 @@ async function startCamera(){
   alert('لم نتمكن من تشغيل الكاميرا: '+(err.message||err));
  }finally{cameraStarting=false;}
 }
-startBtn.addEventListener('click',async()=>{
- if(running){await stopCamera(true)}
- else await startCamera();
-});
+startBtn.addEventListener('click',async()=>{ if(!running)await startCamera(); });
+stopBtn.addEventListener('click',async()=>{ if(running){await stopCamera(true);openSheet(false)} });
 flipBtn.addEventListener('click',async()=>{cameraFacing=cameraFacing==='user'?'environment':'user';await startCamera()});
 async function saveCurrentPhoto(){
  const q=parseFloat(document.getElementById('quality').value);
@@ -300,6 +360,7 @@ async function saveCurrentPhoto(){
 }
 captureBtn.addEventListener('click',async()=>{
  if(!running||countdownActive)return;
+ openSheet(false);
  const seconds=Number(document.getElementById('timer').value);
  if(seconds>0){
    countdownActive=true;const el=document.getElementById('countdown');el.style.display='flex';
@@ -325,10 +386,9 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  document.getElementById('lightValue').textContent='100%';
  document.getElementById('timer').value='0';
  document.getElementById('gridMode').value='off';
- document.getElementById('ratio').value='4:3';
+ document.getElementById('ratio').value=defaultRatio();
  document.getElementById('quality').value='1';
- if(studioEl.classList.contains('full'))setFull(false);edgeCleanEl.value=60;document.getElementById('edgeValue').textContent='60%';
- hairModeEl.value='pro';hairDetailEl.value=60;document.getElementById('hairValue').textContent='60%';applyModelOption();
+ hairModeEl.value='pro';applyModelOption();
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);
 });

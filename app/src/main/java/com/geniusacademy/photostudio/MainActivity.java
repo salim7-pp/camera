@@ -159,6 +159,10 @@ public class MainActivity extends ComponentActivity {
     private static final String[] ENGINE_BASES = {
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/"};
     private volatile boolean downloading = false;
+    // محرك ONNX Runtime Web لنموذج MODNet (تحميل مرة واحدة، اختياري)
+    private static final String[] ORT_FILES = {"ort.wasm.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"};
+    private static final String ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/";
+    private volatile boolean ortDownloading = false;
     private OutputStream videoOut;
     private Uri videoUri;
     private String videoMime = "video/mp4";
@@ -173,6 +177,41 @@ public class MainActivity extends ComponentActivity {
     private void js(String code) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(code, null); }); }
 
     private class PhotoBridge {
+        @JavascriptInterface public boolean ortReady() {
+            for (String f : ORT_FILES) { File x = new File(getFilesDir(), "mediapipe/ort/" + f); if (!x.isFile() || x.length() < 1000) return false; }
+            return true;
+        }
+
+        @JavascriptInterface public void downloadOrt() {
+            if (ortDownloading) return;
+            ortDownloading = true;
+            new Thread(() -> {
+                boolean ok = true; String msg = "";
+                try {
+                    File dir = new File(getFilesDir(), "mediapipe/ort");
+                    dir.mkdirs();
+                    for (String name : ORT_FILES) {
+                        File out = new File(dir, name);
+                        if (out.isFile() && out.length() > 1000) continue;
+                        File tmp = new File(dir, name + ".part");
+                        try {
+                            HttpURLConnection c = (HttpURLConnection) new URL(ORT_BASE + name).openConnection();
+                            c.setConnectTimeout(20000); c.setReadTimeout(60000);
+                            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode() + " " + name);
+                            try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(tmp)) {
+                                byte[] buf = new byte[16384]; int n;
+                                while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+                            }
+                            if (tmp.length() < 1000) throw new Exception("ملف غير صالح " + name);
+                            if (!tmp.renameTo(out)) throw new Exception("تعذر حفظ " + name);
+                        } catch (Exception e) { tmp.delete(); throw e; }
+                    }
+                } catch (Exception e) { ok = false; msg = String.valueOf(e.getMessage()); }
+                ortDownloading = false;
+                js("window.onOrtDone&&window.onOrtDone(" + ok + "," + JSONObject.quote(msg) + ")");
+            }).start();
+        }
+
         @JavascriptInterface public boolean engineReady() {
             for (String f : ENGINE_FILES) if (!engineFilePresent(f)) return false;
             return true;

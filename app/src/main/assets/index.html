@@ -130,10 +130,12 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="settings">
     <div class="setting"><label>وضع العزل</label><select id="hairMode"><option value="pro">احترافي (موصى به)</option><option value="fast">سريع (هواتف ضعيفة)</option><option value="off">عادي بدون تحسين</option></select></div>
   </div>
+  <div class="settings"><div class="setting"><label>عزل بالذكاء الاصطناعي (MODNet، للصور فقط)</label><select id="matting"><option value="off">إيقاف</option><option value="modnet">تشغيل (أدق، أبطأ)</option></select></div></div>
+  <div class="settings"><div class="setting"><label>تحسين الصورة تلقائياً (إضاءة وحدّة)</label><select id="enhance"><option value="1">تشغيل</option><option value="0">إيقاف</option></select></div></div>
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.9 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.11 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -290,6 +292,66 @@ async function initAI(){
  segHair=await makeSegmenter(vision,'models/hair_segmenter.tflite');
 }
 const AUTO_HAIR=0.60,AUTO_EDGE=0.30;
+
+/* ---------- MODNet (ذكاء اصطناعي مفتوح المصدر، Apache-2.0) لعزل أدق في الصور النهائية ---------- */
+let modnetSess=null,modnet=null,modnetLoading=false;
+const mattingEl=document.getElementById('matting');
+async function loadModnet(){
+ if(modnetSess)return;
+ const B=window.AndroidPhotoStudio;
+ if(B&&B.downloadOrt&&!B.ortReady()){
+  await new Promise((res,rej)=>{window.onOrtDone=(ok,m)=>ok?res():rej(new Error('تعذر تحميل محرك MODNet. يلزم إنترنت لمرة واحدة.\n'+m));statusEl.textContent='● تحميل محرك MODNet (مرة واحدة)...';B.downloadOrt()});
+ }
+ if(!window.ort)await loadScript('mediapipe/ort/ort.wasm.min.js');
+ ort.env.wasm.numThreads=1;
+ ort.env.wasm.wasmPaths=new URL('mediapipe/ort/',location.href).href;
+ statusEl.textContent='● تحميل نموذج MODNet...';
+ const buf=await (await fetch('models/modnet.onnx')).arrayBuffer();
+ modnetSess=await ort.InferenceSession.create(buf,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+}
+mattingEl.addEventListener('change',async()=>{
+ if(mattingEl.value!=='modnet')return;
+ if(modnetLoading)return;modnetLoading=true;
+ try{await loadModnet();statusEl.textContent=running?'● العزل المباشر يعمل · Offline':'● MODNet جاهز'}
+ catch(e){console.warn(e);mattingEl.value='off';statusEl.textContent='● تعذر تشغيل MODNet';alert('تعذر تشغيل MODNet: '+(e.message||e))}
+ finally{modnetLoading=false}
+});
+async function runModnet(ww,wh){
+ const vw=video.videoWidth,vh=video.videoHeight;if(!vw||!vh)return;
+ const snap=document.createElement('canvas');snap.width=ww;snap.height=wh;const sx=snap.getContext('2d');
+ const sc=Math.max(ww/vw,wh/vh),dw=vw*sc,dh=vh*sc,dx=(ww-dw)/2,dy=(wh-dh)/2;
+ sx.save();if(cameraFacing==='user'){sx.translate(ww,0);sx.scale(-1,1)}sx.drawImage(video,dx,dy,dw,dh);sx.restore();
+ const s=512/Math.min(ww,wh),iw=Math.max(32,Math.round(ww*s/32)*32),ih=Math.max(32,Math.round(wh*s/32)*32);
+ const ic=document.createElement('canvas');ic.width=iw;ic.height=ih;const ix=ic.getContext('2d',{willReadFrequently:true});
+ ix.imageSmoothingQuality='high';ix.drawImage(snap,0,0,iw,ih);
+ const d=ix.getImageData(0,0,iw,ih).data,n=iw*ih,t=new Float32Array(3*n);
+ for(let i=0;i<n;i++){t[i]=d[i*4]/127.5-1;t[n+i]=d[i*4+1]/127.5-1;t[2*n+i]=d[i*4+2]/127.5-1}
+ const out=await modnetSess.run({input:new ort.Tensor('float32',t,[1,3,ih,iw])});
+ const matte=new Float32Array(ww*wh);
+ HairRefine.resizeMask(out.output.data,iw,ih,matte,ww,wh,false);
+ modnet={w:ww,h:wh,snap:snap,matte:matte};
+}
+
+/* ---------- تحسين تلقائي للشخص (خوارزمية كلاسيكية Offline، ليست نموذجاً عصبياً) ---------- */
+function boxBlur1(src,dst,w,h,r,tmp){
+ for(let y=0;y<h;y++){const row=y*w;let sum=0,cnt=0;for(let x=0;x<=Math.min(r,w-1);x++){sum+=src[row+x];cnt++}
+  for(let x=0;x<w;x++){if(x>0){const a=x+r,b=x-r-1;if(a<w){sum+=src[row+a];cnt++}if(b>=0){sum-=src[row+b];cnt--}}tmp[row+x]=sum/cnt}}
+ for(let x=0;x<w;x++){let sum=0,cnt=0;for(let y=0;y<=Math.min(r,h-1);y++){sum+=tmp[y*w+x];cnt++}
+  for(let y=0;y<h;y++){if(y>0){const a=y+r,b=y-r-1;if(a<h){sum+=tmp[a*w+x];cnt++}if(b>=0){sum-=tmp[b*w+x];cnt--}}dst[y*w+x]=sum/cnt}}
+}
+function enhanceSubject(d,w,h){
+ const n=w*h,hist=new Uint32Array(256);let cnt=0;
+ for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>200){hist[(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2])|0]++;cnt++}}
+ if(cnt<500)return;
+ let acc=0,p2=0,p98=255,f2=false;const t2=cnt*0.02,t98=cnt*0.98;
+ for(let v=0;v<256;v++){acc+=hist[v];if(!f2&&acc>=t2){p2=v;f2=true}if(acc>=t98){p98=v;break}}
+ const lo=p2*0.7,hi=p98+(255-p98)*0.3,sc=255/Math.max(40,hi-lo),lut=new Uint8Array(256);
+ for(let v=0;v<256;v++){const m=Math.max(0,Math.min(255,(v-lo)*sc));lut[v]=Math.round(v+(m-v)*0.7)}
+ const L=new Float32Array(n),Bf=new Float32Array(n),tmp=new Float32Array(n);
+ for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>0){d[k]=lut[d[k]];d[k+1]=lut[d[k+1]];d[k+2]=lut[d[k+2]]}L[i]=0.299*d[k]+0.587*d[k+1]+0.114*d[k+2]}
+ boxBlur1(L,Bf,w,h,2,tmp);
+ for(let i=0;i<n;i++){const k=i*4;if(d[k+3]>0){const dl=(L[i]-Bf[i])*0.55;d[k]+=dl;d[k+1]+=dl;d[k+2]+=dl}}
+}
 function refineOptions(hq,mode){
  const d=AUTO_HAIR,c=AUTO_EDGE;   // قيم تلقائية: تفاصيل الشعر 60% · تنظيف الحواف 30%
  const eps=(hq?0.0006:0.0030)-d*(hq?0.0005:0.0026);   // أصغر = التصاق أدق بالحواف
@@ -313,7 +375,11 @@ function onFrame(){
  if(mkSize!==ww+'x'+wh){mkSize=ww+'x'+wh;personF=new Float32Array(ww*wh);hairF=new Float32Array(ww*wh);}
  const sizeKey=ww+'x'+wh+(hq?'q':'p'),reset=sizeKey!==lastSize;lastSize=sizeKey;
  const sc=Math.max(ww/vw,wh/vh),dw=vw*sc,dh=vh*sc,dx=(ww-dw)/2,dy=(wh-dh)/2,mirror=cameraFacing==='user';
- fgCtx.save();fgCtx.clearRect(0,0,ww,wh);if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(video,dx,dy,dw,dh);fgCtx.restore();
+ const useM=hq&&modnet&&modnet.w===ww&&modnet.h===wh;
+ fgCtx.save();fgCtx.clearRect(0,0,ww,wh);
+ if(useM){fgCtx.drawImage(modnet.snap,0,0)}
+ else{if(mirror){fgCtx.translate(ww,0);fgCtx.scale(-1,1)}fgCtx.drawImage(video,dx,dy,dw,dh)}
+ fgCtx.restore();
  // إدخال التقطيع (بحد أقصى 640 للنهائي و384 للمعاينة)
  const sl=Math.min(hq?640:384,Math.max(ww,wh)),sk=sl/Math.max(ww,wh);
  let segIn=fgCanvas;
@@ -329,14 +395,17 @@ function onFrame(){
  if(!ok)return;
  // 2) عند الالتقاط النهائي: دمج نموذج الشعر المتخصص (الفئة 1 = شعر)
  let gotHair=false;
- if(hq&&mode==='pro'&&segHair){
+ if(useM)personF.set(modnet.matte);
+ if(hq&&mode==='pro'&&segHair&&!useM){
   r=segHair.segment(segIn);
   gotHair=maskTo(r,r.confidenceMasks&&r.confidenceMasks.length>1?1:0,hairF,ww,wh,false);closeMasks(r);
   if(gotHair)HairRefine.fuse(personF,hairF,ww,wh);
  }
  const img=fgCtx.getImageData(0,0,ww,wh);
  const o=refineOptions(hq,mode);o.resetTemporal=reset;if(gotHair)o.soft=hairF;
+ if(useM){o.lo=0.12;o.hi=0.88;o.loHair=0.12;o.hiHair=0.88;o.choke=1}
  HairRefine.process(img.data,personF,ww,wh,o);
+ if(hq&&document.getElementById('enhance').value==='1')enhanceSubject(img.data,ww,wh);
  fgCtx.putImageData(img,0,0);
  const t=frameCtx;t.clearRect(0,0,w,h);
  const sW=w*subjectZoom,sH=h*subjectZoom,sX=(w-sW)/2,sY=(h-sH)/2+(subjectPosition/100)*h;
@@ -445,7 +514,9 @@ captureBtn.addEventListener('click',async()=>{
  if(running&&captureMode==='video'){await startRecording();return}
  if(running){
    captureBtn.disabled=true;statusEl.textContent='● معالجة الشعر بأعلى دقة...';
-   await captureHQ();
+   modnet=null;
+   if(mattingEl.value==='modnet'&&modnetSess){statusEl.textContent='● MODNet: عزل بالذكاء الاصطناعي...';try{await runModnet(canvas.width,canvas.height)}catch(e){console.warn(e);modnet=null}}
+   await captureHQ();modnet=null;
    await saveCurrentPhoto();   // toDataURL متزامن مباشرة بعد الإطار النهائي
    if(running){captureBtn.disabled=false;statusEl.textContent='● العزل المباشر يعمل · Offline';}
  }
@@ -460,7 +531,7 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  document.getElementById('gridMode').value='off';
  document.getElementById('ratio').value=defaultRatio();
  document.getElementById('quality').value='1';
- hairModeEl.value='pro';applyModelOption();
+ hairModeEl.value='pro';document.getElementById('enhance').value='1';mattingEl.value='off';applyModelOption();
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);
 });

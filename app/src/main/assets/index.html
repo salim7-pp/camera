@@ -102,7 +102,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.5 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.6 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -266,7 +266,7 @@ function refineOptions(hq,mode){
  const lo=0.28+0.22*c,hi=lo+0.50-0.34*c;               // تنظيف أعلى = حافة أحدّ وأقرب للشخص
  return {guided:mode!=='off',radius:Math.round((mode==='fast'?4:6)*scale),eps:eps,lo:lo,hi:hi,
    loHair:Math.max(0.12,lo-0.16),hiHair:Math.min(0.92,hi+0.12),band:Math.round(9*scale),
-   decontam:hq&&mode!=='off',decontamRadius:Math.round(4*scale)+(hq?1:0),temporal:hq?0:(mode==='off'?0:0.65),resetTemporal:false,soft:null};
+   decontam:hq&&mode!=='off',decontamRadius:Math.round(4*scale)+(hq?3:0),choke:hq&&mode!=='off'?2:0,temporal:hq?0:(mode==='off'?0:0.65),resetTemporal:false,soft:null};
 }
 function maskTo(res,idx,out,ww,wh,invert){
  const m=res.confidenceMasks&&res.confidenceMasks[idx];if(!m)return false;
@@ -309,7 +309,7 @@ function onFrame(){
  fgCtx.putImageData(img,0,0);
  const t=frameCtx;t.clearRect(0,0,w,h);
  const sW=w*subjectZoom,sH=h*subjectZoom,sX=(w-sW)/2,sY=(h-sH)/2+(subjectPosition/100)*h;
- t.save();t.filter=`brightness(${subjectLight}) contrast(1.03)`;t.imageSmoothingQuality='high';t.drawImage(fgCanvas,sX,sY,sW,sH);t.restore();
+ t.save();t.filter=`brightness(${subjectLight}) contrast(1.06)`;t.imageSmoothingQuality='high';t.drawImage(fgCanvas,sX,sY,sW,sH);t.restore();
  paintBackground(ctx,w,h);
  ctx.drawImage(frameCanvas,0,0);   // بلا ظل: الظل كان يسبب هالة ضبابية حول الشخص
  if(hq){const rs=hqResolve;hqResolve=null;rs();}

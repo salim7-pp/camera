@@ -134,6 +134,16 @@
       q[i] = al;
     }
 
+    // 3b) تضييق الحافة خارج الشعر لإزالة الهالة الفاتحة (للصورة النهائية)
+    if (o.choke) {
+      const m2 = B.u;
+      box(q, m2, w, h, Math.max(1, Math.round(o.choke)), B.t);
+      for (let i = 0; i < n; i++) {
+        if (soft && soft[i] > 0.08) continue;
+        if (q[i] > 0 && q[i] < 1) q[i] = q[i] * smoothstep(0.35, 0.8, m2[i]);
+      }
+    }
+
     // 4) تنعيم زمني (معاينة فقط)
     if (o.temporal && !o.resetTemporal && B.prev && B.prev.length === n) {
       const pr = B.prev, k = o.temporal;
@@ -151,15 +161,15 @@
       const dr = Math.max(2, Math.round(o.decontamRadius || 5));
       const R = new Float32Array(n), G = new Float32Array(n), Bl = new Float32Array(n), H = new Float32Array(n);
       for (let i = 0; i < n; i++) {
-        const hard = q[i] > 0.85 ? 1 : 0, k = i * 4;
+        const hard = q[i] > 0.92 ? 1 : 0, k = i * 4;
         H[i] = hard; R[i] = rgba[k] * hard; G[i] = rgba[k + 1] * hard; Bl[i] = rgba[k + 2] * hard;
       }
       const o1 = new Float32Array(n), o2 = new Float32Array(n), o3 = new Float32Array(n), o4 = new Float32Array(n);
       box(R, o1, w, h, dr, B.t); box(G, o2, w, h, dr, B.t); box(Bl, o3, w, h, dr, B.t); box(H, o4, w, h, dr, B.t);
       for (let i = 0; i < n; i++) {
         const al = q[i];
-        if (al > 0.02 && al < 0.9 && o4[i] > 0.01) {
-          const k = i * 4, kk = (1 - al) * 0.85, inv = 1 / o4[i];
+        if (al > 0.02 && al < 0.98 && o4[i] > 0.004) {
+          const k = i * 4, kk = Math.min(0.97, (1 - al) * 1.4 + 0.35), inv = 1 / o4[i];
           rgba[k] = rgba[k] * (1 - kk) + o1[i] * inv * kk;
           rgba[k + 1] = rgba[k + 1] * (1 - kk) + o2[i] * inv * kk;
           rgba[k + 2] = rgba[k + 2] * (1 - kk) + o3[i] * inv * kk;

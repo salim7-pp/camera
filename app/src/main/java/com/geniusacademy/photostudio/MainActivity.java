@@ -3,6 +3,13 @@ package com.geniusacademy.photostudio;
 import android.Manifest;
 import androidx.activity.ComponentActivity;
 import android.content.ContentValues;
+import android.content.Intent;
+import android.content.ContentUris;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.io.ByteArrayOutputStream;
+import org.json.JSONArray;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -48,9 +55,13 @@ public class MainActivity extends ComponentActivity {
         permissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(), result -> {
                 if (pendingWebPermission != null) {
-                    boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-                    if (granted) pendingWebPermission.grant(pendingWebPermission.getResources());
-                    else pendingWebPermission.deny();
+                    java.util.List<String> ok = new java.util.ArrayList<>();
+                    for (String r : pendingWebPermission.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ok.add(r);
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ok.add(r);
+                    }
+                    if (ok.isEmpty()) pendingWebPermission.deny();
+                    else pendingWebPermission.grant(ok.toArray(new String[0]));
                     pendingWebPermission = null;
                 }
             });
@@ -88,11 +99,16 @@ public class MainActivity extends ComponentActivity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
-                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    java.util.List<String> need = new java.util.ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA);
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+                    }
+                    if (need.isEmpty()) {
                         request.grant(request.getResources());
                     } else {
                         pendingWebPermission = request;
-                        permissionLauncher.launch(new String[]{Manifest.permission.CAMERA});
+                        permissionLauncher.launch(need.toArray(new String[0]));
                     }
                 });
             }
@@ -143,6 +159,11 @@ public class MainActivity extends ComponentActivity {
     private static final String[] ENGINE_BASES = {
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/"};
     private volatile boolean downloading = false;
+    private OutputStream videoOut;
+    private Uri videoUri;
+    private String videoMime = "video/mp4";
+    private Uri lastUri;
+    private String lastMime;
 
     private boolean engineFilePresent(String name) {
         if (new File(getFilesDir(), "mediapipe/" + name).isFile()) return true;
@@ -196,6 +217,144 @@ public class MainActivity extends ComponentActivity {
             }).start();
         }
 
+        // حفظ الفيديو على دفعات (الجافاسكربت يرسل أجزاء base64)
+        @JavascriptInterface public synchronized boolean videoBegin(String mime) {
+            try {
+                boolean mp4 = mime != null && mime.contains("mp4");
+                videoMime = mp4 ? "video/mp4" : "video/webm";
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Video.Media.DISPLAY_NAME, "GENIUS-VIDEO-" + System.currentTimeMillis() + (mp4 ? ".mp4" : ".webm"));
+                v.put(MediaStore.Video.Media.MIME_TYPE, mp4 ? "video/mp4" : "video/webm");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/GENIUS AI PHOTO STUDIO");
+                    v.put(MediaStore.Video.Media.IS_PENDING, 1);
+                }
+                videoUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                if (videoUri == null) throw new Exception("تعذر إنشاء ملف الفيديو");
+                videoOut = getContentResolver().openOutputStream(videoUri);
+                if (videoOut == null) throw new Exception("تعذر فتح ملف الفيديو");
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر حفظ الفيديو: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                videoUri = null; videoOut = null;
+                return false;
+            }
+        }
+
+        @JavascriptInterface public synchronized void videoChunk(String b64) {
+            try { if (videoOut != null) videoOut.write(Base64.decode(b64, Base64.DEFAULT)); }
+            catch (Exception e) { try { videoOut.close(); } catch (Exception ignore) {} videoOut = null; }
+        }
+
+        @JavascriptInterface public synchronized void videoEnd(boolean ok) {
+            boolean good = ok && videoOut != null;
+            try { if (videoOut != null) { videoOut.flush(); videoOut.close(); } } catch (Exception e) { good = false; }
+            videoOut = null;
+            if (videoUri != null) {
+                if (good) {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        ContentValues ready = new ContentValues();
+                        ready.put(MediaStore.Video.Media.IS_PENDING, 0);
+                        getContentResolver().update(videoUri, ready, null, null);
+                    }
+                    lastUri = videoUri; lastMime = videoMime;
+                    js("window.onSaved&&window.onSaved()");
+                } else {
+                    try { getContentResolver().delete(videoUri, null, null); } catch (Exception ignore) {}
+                }
+                videoUri = null;
+            }
+            final boolean fin = good;
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, fin ? "تم حفظ الفيديو في معرض الهاتف" : "تعذر حفظ الفيديو", Toast.LENGTH_LONG).show());
+        }
+
+        // ---- معرض التطبيق: ملفات GENIUS-* التي حفظها التطبيق ----
+        @JavascriptInterface public String listMedia() {
+            JSONArray arr = new JSONArray();
+            try {
+                addMedia(arr, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image");
+                addMedia(arr, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video");
+            } catch (Exception e) { /* قائمة فارغة */ }
+            return arr.toString();
+        }
+
+        private void addMedia(JSONArray arr, Uri base, String type) throws Exception {
+            String[] proj = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.MIME_TYPE};
+            try (Cursor c = getContentResolver().query(base, proj, MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?", new String[]{"GENIUS-%"}, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                if (c == null) return;
+                while (c.moveToNext()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", c.getLong(0)); o.put("date", c.getLong(1)); o.put("mime", c.getString(2)); o.put("type", type);
+                    arr.put(o);
+                }
+            }
+        }
+
+        private String toDataUrl(Bitmap bm, int q) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            bm.compress(Bitmap.CompressFormat.JPEG, q, bo);
+            return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+        }
+
+        @JavascriptInterface public String thumb(String type, long id) {
+            try {
+                boolean video = "video".equals(type);
+                Uri u = ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+                Bitmap bm;
+                if (Build.VERSION.SDK_INT >= 29) bm = getContentResolver().loadThumbnail(u, new android.util.Size(260, 260), null);
+                else if (video) bm = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), id, MediaStore.Video.Thumbnails.MINI_KIND, null);
+                else bm = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+                return bm == null ? "" : toDataUrl(bm, 78);
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface public String fullImage(long id) {
+            try {
+                Uri u = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                try (InputStream in = getContentResolver().openInputStream(u)) { BitmapFactory.decodeStream(in, null, o); }
+                int s = 1;
+                while (Math.max(o.outWidth, o.outHeight) / s > 1800) s *= 2;
+                BitmapFactory.Options o2 = new BitmapFactory.Options();
+                o2.inSampleSize = s;
+                try (InputStream in = getContentResolver().openInputStream(u)) {
+                    Bitmap bm = BitmapFactory.decodeStream(in, null, o2);
+                    return bm == null ? "" : toDataUrl(bm, 88);
+                }
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface public void openMedia(String type, long id, String mime) {
+            runOnUiThread(() -> {
+                try {
+                    boolean video = "video".equals(type);
+                    Uri u = ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(u, (mime == null || mime.isEmpty()) ? (video ? "video/*" : "image/jpeg") : mime);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "لا يوجد تطبيق لعرض الملف", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        // فتح آخر صورة/فيديو محفوظ في عارض الهاتف
+        @JavascriptInterface public void openLastMedia() {
+            runOnUiThread(() -> {
+                if (lastUri == null) { Toast.makeText(MainActivity.this, "لا يوجد ملف لفتحه", Toast.LENGTH_SHORT).show(); return; }
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(lastUri, lastMime);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "لا يوجد تطبيق لعرض الملف", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
         @JavascriptInterface public void saveImage(String dataUrl) {
             try {
                 String payload = dataUrl.substring(dataUrl.indexOf(",") + 1);
@@ -219,6 +378,8 @@ public class MainActivity extends ComponentActivity {
                     ready.put(MediaStore.Images.Media.IS_PENDING, 0);
                     getContentResolver().update(uri, ready, null, null);
                 }
+                lastUri = uri; lastMime = "image/jpeg";
+                js("window.onSaved&&window.onSaved()");
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "تم حفظ الصورة في معرض الهاتف", Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر حفظ الصورة: " + e.getMessage(), Toast.LENGTH_LONG).show());

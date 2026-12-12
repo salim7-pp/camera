@@ -27,6 +27,32 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .shutter{width:78px;height:78px;border-radius:50%;padding:0;background:transparent;border:4px solid #fff;position:relative}
 .shutter::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff;transition:inset .1s}
 .shutter:active:not(:disabled)::after{inset:10px}
+.modes{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;z-index:6;direction:rtl}
+.modes button{padding:7px 15px;border-radius:30px;font-size:12px;background:#080d16b8;border:1px solid #ffffff24;color:#ddd;backdrop-filter:blur(8px)}
+.modes button.on{background:#fff;color:#111;border-color:#fff}
+.modes.hide{display:none}
+.shutter.vid::after{background:#e53935}
+.shutter.rec::after{inset:24px;border-radius:9px;background:#e53935}
+.recpill{display:none;background:#e53935;color:#fff;border-radius:30px;padding:7px 12px;font-size:12px;font-weight:700;direction:ltr}
+.recpill.show{display:block}
+.thumb{position:absolute;left:12px;bottom:10px;width:52px;height:52px;border-radius:12px;border:2px solid #fff;background:#222 center/cover no-repeat;padding:0;display:none;z-index:6}
+.thumb.show{display:block}
+.gal{position:fixed;inset:0;background:#0b0f17;z-index:40;display:none;flex-direction:column}
+.gal.show{display:flex}
+.gal-head{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid #1d2636}
+.gal-head h2{font-size:16px;margin:0}
+.gal-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;align-content:start}
+.gal-item{position:relative;aspect-ratio:1;background:#1c2738;overflow:hidden;cursor:pointer}
+.gal-item img{width:100%;height:100%;object-fit:cover;display:block}
+.gal-item .vb{position:absolute;bottom:4px;right:5px;font-size:11px;background:#000a;color:#fff;border-radius:6px;padding:1px 6px}
+.gal-empty{grid-column:1/-1;text-align:center;color:#a9b5c7;padding:60px 20px;font-size:13px;line-height:1.8}
+.viewer{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+.viewer.show{display:flex}
+.viewer .vtop{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;direction:ltr}
+.viewer .vimg{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer .play{position:absolute;width:76px;height:76px;border-radius:50%;background:#000a;border:3px solid #fff;color:#fff;font-size:30px;padding:0;display:none}
+.viewer .nav{display:flex;justify-content:space-between;padding:12px 24px calc(14px + env(safe-area-inset-bottom,0px));direction:ltr}
 .backdrop{position:fixed;inset:0;background:#0008;z-index:15;display:none}.backdrop.show{display:block}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-height:80vh;overflow-y:auto;background:var(--panel);border-top:1px solid #273449;border-radius:22px 22px 0 0;padding:14px 14px calc(20px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .25s ease;z-index:20}
 .sheet.open{transform:none}
@@ -52,7 +78,9 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
 <div class="app">
   <div class="stage">
     <canvas id="output" width="720" height="1280"></canvas>
-    <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
+    <div class="topbar"><div class="live" id="status">● جاهز للتشغيل</div><span class="recpill" id="recTimer">● 00:00</span><span class="pill" id="modeLabel">خلفية: استوديو</span></div>
+    <button class="thumb" id="thumbBtn" aria-label="فتح آخر صورة أو فيديو"></button>
+    <div class="modes" id="modes"><button data-mode="photo" class="on">📷 صورة</button><button data-mode="video">🎥 فيديو</button></div>
     <div class="placeholder" id="placeholder"><div class="cam">📸</div><b>GENIUS AI PHOTO STUDIO</b><small>اختر الخلفية من زر الإعدادات ثم شغّل الكاميرا.</small><button class="primary" id="startBtn">▶ تشغيل الكاميرا</button></div>
     <div id="countdown" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:96px;font-weight:900;color:white;text-shadow:0 5px 25px #000;background:#0002;pointer-events:none;z-index:7"></div>
   </div>
@@ -63,6 +91,8 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   </div>
 </div>
 
+<div class="gal" id="gal"><div class="gal-head"><h2>الصور والفيديوهات الملتقطة</h2><button class="closebtn" id="galClose" aria-label="إغلاق">✕</button></div><div class="gal-grid" id="galGrid"></div></div>
+<div class="viewer" id="viewer"><div class="vtop"><button class="closebtn" id="vClose" aria-label="إغلاق">✕</button><button id="vOpen">فتح في عارض الهاتف</button></div><div class="vimg"><img id="vImg" alt=""><button class="play" id="vPlay">▶</button></div><div class="nav"><button class="iconbtn" id="vPrev" aria-label="السابق"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="iconbtn" id="vNext" aria-label="التالي"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>
 <div class="backdrop" id="backdrop"></div>
 <div class="sheet" id="sheet">
   <div class="sheet-head"><h2>الإعدادات</h2><button class="closebtn" id="closeSheet" aria-label="إغلاق">✕</button></div>
@@ -88,6 +118,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <h3>التصوير</h3>
   <div class="settings">
     <div class="setting"><label>مؤقت التصوير</label><select id="timer"><option value="0">بدون مؤقت</option><option value="3">3 ثوانٍ</option><option value="5">5 ثوانٍ</option><option value="10">10 ثوانٍ</option></select></div>
+    <div class="setting"><label>صوت الفيديو (ميكروفون)</label><select id="audioOn"><option value="1">تسجيل الصوت</option><option value="0">بدون صوت</option></select></div>
     <div class="setting"><label>مساعد التكوين</label><select id="gridMode"><option value="off">إخفاء الشبكة</option><option value="thirds">قاعدة الأثلاث</option><option value="center">علامة المنتصف</option></select></div>
   </div>
   <div class="settings">
@@ -102,7 +133,7 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.6 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.9 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <script src="hair_refine.js"></script>
@@ -313,7 +344,7 @@ function onFrame(){
  paintBackground(ctx,w,h);
  ctx.drawImage(frameCanvas,0,0);   // بلا ظل: الظل كان يسبب هالة ضبابية حول الشخص
  if(hq){const rs=hqResolve;hqResolve=null;rs();}
- else drawCompositionGuide();
+ else if(!recorder)drawCompositionGuide();
 }
 function captureHQ(){return new Promise(res=>{hqResolve=res;setTimeout(()=>{if(hqResolve===res){hqResolve=null;res();}},8000)})}
 async function loop(){
@@ -322,6 +353,7 @@ async function loop(){
  if(running)requestAnimationFrame(loop);
 }
 async function stopCamera(updateUI=true){
+ if(recorder)stopRecording();
  running=false;busy=false;hqResolve=null;
  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
  video.pause();video.srcObject=null;
@@ -353,14 +385,53 @@ async function startCamera(){
 startBtn.addEventListener('click',async()=>{ if(!running)await startCamera(); });
 stopBtn.addEventListener('click',async()=>{ if(running){await stopCamera(true);openSheet(false)} });
 flipBtn.addEventListener('click',async()=>{cameraFacing=cameraFacing==='user'?'environment':'user';await startCamera()});
+const thumbBtn=document.getElementById('thumbBtn');let pendingThumb=null;
+function makeThumb(){try{const t=document.createElement('canvas');t.width=t.height=120;const x=t.getContext('2d'),s=Math.max(120/canvas.width,120/canvas.height),dw=canvas.width*s,dh=canvas.height*s;x.drawImage(canvas,(120-dw)/2,(120-dh)/2,dw,dh);return t.toDataURL('image/jpeg',.7)}catch(e){return null}}
+window.onSaved=()=>{if(pendingThumb){thumbBtn.style.backgroundImage='url('+pendingThumb+')';thumbBtn.textContent=''}thumbBtn.classList.add('show')};
+{const B0=window.AndroidPhotoStudio;if(B0&&B0.listMedia){thumbBtn.textContent='🖼';thumbBtn.style.fontSize='22px';thumbBtn.classList.add('show')}}
+/* ---------- معرض الصور داخل التطبيق ---------- */
+const galEl=document.getElementById('gal'),galGrid=document.getElementById('galGrid'),viewerEl=document.getElementById('viewer'),vImg=document.getElementById('vImg'),vPlay=document.getElementById('vPlay');
+let galItems=[],galToken=0,viewIdx=-1;
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function openGallery(){
+ const B=window.AndroidPhotoStudio;if(!B||!B.listMedia)return;
+ galEl.classList.add('show');galGrid.innerHTML='<div class="gal-empty">جارٍ التحميل...</div>';
+ const tok=++galToken;
+ try{galItems=JSON.parse(B.listMedia()).sort((a,b)=>b.date-a.date).slice(0,150)}catch(e){galItems=[]}
+ if(!galItems.length){galGrid.innerHTML='<div class="gal-empty">لا توجد صور أو فيديوهات ملتقطة بعد.<br>التقط صورة وستظهر هنا.</div>';return}
+ galGrid.innerHTML='';
+ galItems.forEach((it,i)=>{const d=document.createElement('div');d.className='gal-item';d.innerHTML=(it.type==='video'?'<span class="vb">▶ فيديو</span>':'');d.addEventListener('click',()=>showViewer(i));galGrid.appendChild(d);it.el=d});
+ for(const it of galItems){
+  if(tok!==galToken)return;await tick();
+  try{const u=B.thumb(it.type,it.id);if(u){const im=document.createElement('img');im.src=u;it.el.prepend(im);it.thumb=u}}catch(e){}
+ }
+}
+async function showViewer(i){
+ if(i<0||i>=galItems.length)return;viewIdx=i;const it=galItems[i],B=window.AndroidPhotoStudio;
+ viewerEl.classList.add('show');vPlay.style.display=it.type==='video'?'block':'none';
+ vImg.src=it.thumb||'';await tick();
+ if(it.type==='image'){try{const u=B.fullImage(it.id);if(viewIdx===i&&u)vImg.src=u}catch(e){}}
+}
+function closeViewer(){viewerEl.classList.remove('show');vImg.src='';viewIdx=-1}
+function openCurrentExternal(){const it=galItems[viewIdx],B=window.AndroidPhotoStudio;if(it&&B)B.openMedia(it.type,it.id,it.mime||'')}
+thumbBtn.addEventListener('click',openGallery);
+document.getElementById('galClose').addEventListener('click',()=>{galToken++;galEl.classList.remove('show')});
+document.getElementById('vClose').addEventListener('click',closeViewer);
+document.getElementById('vOpen').addEventListener('click',openCurrentExternal);
+vPlay.addEventListener('click',openCurrentExternal);
+document.getElementById('vPrev').addEventListener('click',()=>showViewer(viewIdx-1));
+document.getElementById('vNext').addEventListener('click',()=>showViewer(viewIdx+1));
+{let sx=null;viewerEl.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+ viewerEl.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>70)showViewer(viewIdx+(dx<0?1:-1))},{passive:true})}
 async function saveCurrentPhoto(){
- const q=parseFloat(document.getElementById('quality').value);
+ const q=parseFloat(document.getElementById('quality').value);pendingThumb=makeThumb();
  if(window.AndroidPhotoStudio && window.AndroidPhotoStudio.saveImage){window.AndroidPhotoStudio.saveImage(canvas.toDataURL('image/jpeg',q));}
  else{canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-PHOTO-'+Date.now()+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)},'image/jpeg',q);}
 }
 captureBtn.addEventListener('click',async()=>{
  if(!running||countdownActive)return;
  openSheet(false);
+ if(recorder){stopRecording();return}
  const seconds=Number(document.getElementById('timer').value);
  if(seconds>0){
    countdownActive=true;const el=document.getElementById('countdown');el.style.display='flex';
@@ -371,6 +442,7 @@ captureBtn.addEventListener('click',async()=>{
    if(!running){el.style.display='none';countdownActive=false;return;}
    el.textContent='📸';await new Promise(resolve=>setTimeout(resolve,250));el.style.display='none';countdownActive=false;
  }
+ if(running&&captureMode==='video'){await startRecording();return}
  if(running){
    captureBtn.disabled=true;statusEl.textContent='● معالجة الشعر بأعلى دقة...';
    await captureHQ();
@@ -392,6 +464,68 @@ document.getElementById('resetBtn').addEventListener('click',()=>{
  resizeCanvas();
  if(!running)paintBackground(ctx,canvas.width,canvas.height);
 });
+
+/* ---------- تصوير الفيديو بالخلفية ---------- */
+let recorder=null,recChunks=[],recStart=0,recTimerId=null,recMic=null,captureMode='photo';
+const recTimerEl=document.getElementById('recTimer'),modesEl=document.getElementById('modes'),settingsBtnEl=document.getElementById('settingsBtn');
+modesEl.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+ if(recorder)return;captureMode=b.dataset.mode;
+ modesEl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+ captureBtn.classList.toggle('vid',captureMode==='video');
+}));
+function pickMime(){
+ if(!window.MediaRecorder)return '';
+ const c=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'];
+ return c.find(t=>MediaRecorder.isTypeSupported(t))||'';
+}
+function bufToB64(u8){let s='';const k=0x8000;for(let i=0;i<u8.length;i+=k)s+=String.fromCharCode.apply(null,u8.subarray(i,i+k));return btoa(s)}
+function fmtTime(ms){const t=Math.floor(ms/1000);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
+async function startRecording(){
+ if(!window.MediaRecorder||!canvas.captureStream){alert('تسجيل الفيديو غير مدعوم في هذا الجهاز.');return}
+ const mime=pickMime(),cs=canvas.captureStream(30);
+ recMic=null;
+ if(document.getElementById('audioOn').value==='1'){
+  try{recMic=await navigator.mediaDevices.getUserMedia({audio:true,video:false});recMic.getAudioTracks().forEach(t=>cs.addTrack(t))}
+  catch(e){recMic=null;statusEl.textContent='● تعذر الميكروفون: التسجيل بدون صوت'}
+ }
+ let rec;
+ try{rec=new MediaRecorder(cs,mime?{mimeType:mime,videoBitsPerSecond:4000000}:{videoBitsPerSecond:4000000})}
+ catch(e){try{rec=new MediaRecorder(cs)}catch(e2){alert('تعذر بدء تسجيل الفيديو.');return}}
+ recChunks=[];
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data)};
+ rec.onstop=async()=>{
+  const type=rec.mimeType||mime||'video/webm',blob=new Blob(recChunks,{type});recChunks=[];
+  clearInterval(recTimerId);recTimerEl.classList.remove('show');
+  if(recMic){recMic.getTracks().forEach(t=>t.stop());recMic=null}
+  pendingThumb=makeThumb();captureBtn.classList.remove('rec');recorder=null;
+  modesEl.classList.remove('hide');settingsBtnEl.disabled=false;flipBtn.disabled=!running;captureBtn.disabled=!running;
+  await saveVideo(blob,type);
+ };
+ recorder=rec;rec.start(1000);
+ recStart=Date.now();recTimerEl.textContent='● 00:00';recTimerEl.classList.add('show');
+ recTimerId=setInterval(()=>{recTimerEl.textContent='● '+fmtTime(Date.now()-recStart)},500);
+ captureBtn.classList.add('rec');modesEl.classList.add('hide');settingsBtnEl.disabled=true;flipBtn.disabled=true;
+ statusEl.textContent='● يتم تسجيل الفيديو...';
+}
+function stopRecording(){if(recorder&&recorder.state!=='inactive'){try{recorder.stop()}catch(e){}}}
+async function saveVideo(blob,type){
+ statusEl.textContent='● جارٍ حفظ الفيديو...';
+ const B=window.AndroidPhotoStudio;
+ if(B&&B.videoBegin){
+  let ok=false;
+  try{
+   if(B.videoBegin(type)){
+    const CH=3*512*1024;
+    for(let o=0;o<blob.size;o+=CH){B.videoChunk(bufToB64(new Uint8Array(await blob.slice(o,o+CH).arrayBuffer())))}
+    ok=true;
+   }
+  }catch(e){console.warn(e)}
+  B.videoEnd(ok);
+ }else{
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='GENIUS-VIDEO-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ }
+ statusEl.textContent=running?'● العزل المباشر يعمل · Offline':'● الكاميرا متوقفة';
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stopCamera(true)});
 window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
 resizeCanvas();paintBackground(ctx,canvas.width,canvas.height);

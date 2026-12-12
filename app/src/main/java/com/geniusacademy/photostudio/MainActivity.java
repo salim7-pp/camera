@@ -26,16 +26,29 @@ import android.webkit.WebSettings;
 import android.webkit.WebResourceResponse;
 import android.widget.Toast;
 import android.util.Base64;
+import android.util.Size;
+import android.graphics.Matrix;
+import android.hardware.display.DisplayManager;
+import androidx.camera.core.AspectRatioStrategy;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.ImageCapture;
+import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.core.content.ContextCompat;
+import com.google.common.util.concurrent.ListenableFuture;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.webkit.WebViewAssetLoader;
-import androidx.camera.core.CameraSelector;
-import androidx.camera.core.ImageCapture;
-import androidx.camera.core.ImageCaptureException;
-import androidx.camera.lifecycle.ProcessCameraProvider;
-import androidx.core.content.ContextCompat;
-import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -55,6 +68,19 @@ public class MainActivity extends ComponentActivity {
     private ActivityResultLauncher<String[]> permissionLauncher;
     private ActivityResultLauncher<String> filePicker;
 
+    // ---- CameraX: معاينة خفيفة (ImageAnalysis) + التقاط نهائي بدقة الحساس (ImageCapture) ----
+    private ProcessCameraProvider cameraProvider;
+    private ImageAnalysis analysis;
+    private ImageCapture capture;
+    private final ExecutorService camExec = Executors.newSingleThreadExecutor();
+    private final Object frameLock = new Object();
+    private final ByteArrayOutputStream frameBos = new ByteArrayOutputStream(128 * 1024);
+    private byte[] latestJpeg;
+    private int frameSeq = 0, servedSeq = -1;
+    private volatile byte[] stillJpeg;
+    private String pendingCamFacing;
+    private DisplayManager.DisplayListener displayListener;
+
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -70,6 +96,11 @@ public class MainActivity extends ComponentActivity {
                     else pendingWebPermission.grant(ok.toArray(new String[0]));
                     pendingWebPermission = null;
                 }
+                if (pendingCamFacing != null) {
+                    String f = pendingCamFacing; pendingCamFacing = null;
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) bindCamera(f);
+                    else js("window.onCamReady&&window.onCamReady(false,0,0," + JSONObject.quote("إذن الكاميرا مرفوض") + ")");
+                }
             });
 
         filePicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -81,6 +112,8 @@ public class MainActivity extends ComponentActivity {
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", new OfflineAssetsHandler())
+            .addPathHandler("/frame/", new LiveFrameHandler())      // آخر إطار معاينة (JPEG صغير)
+            .addPathHandler("/capture/", new StillHandler())        // آخر صورة نهائية بدقة الحساس
             .build();
 
         webView = new WebView(this);
@@ -125,16 +158,176 @@ public class MainActivity extends ComponentActivity {
             }
         });
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+
+        // يبقي اتجاه الصور صحيحاً عند تدوير الشاشة (بما فيه 180° الذي لا يُطلق onConfigurationChanged)
+        displayListener = new DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) {}
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) { applyRotation(); }
+        };
+        ((DisplayManager) getSystemService(DISPLAY_SERVICE)).registerDisplayListener(displayListener, null);
+    }
+
+    // ===================== CameraX =====================
+    @SuppressWarnings("deprecation")
+    private int displayRotation() { return getWindowManager().getDefaultDisplay().getRotation(); }
+
+    private void applyRotation() {
+        int r = displayRotation();
+        if (analysis != null) analysis.setTargetRotation(r);
+        if (capture != null) capture.setTargetRotation(r);
+    }
+
+    private void camFail(String event, String msg) {
+        js("window." + event + "&&window." + event + "(false,0,0," + JSONObject.quote(String.valueOf(msg)) + ")");
+    }
+
+    private void bindCamera(String facing) {
+        final ListenableFuture<ProcessCameraProvider> fut = ProcessCameraProvider.getInstance(this);
+        fut.addListener(() -> {
+            try {
+                cameraProvider = fut.get();
+                cameraProvider.unbindAll();
+                synchronized (frameLock) { latestJpeg = null; frameSeq = 0; servedSeq = -1; }
+                stillJpeg = null;
+                int rot = displayRotation();
+
+                // معاينة: ~640×480 تكفي لدقة العزل الحي (480px) وتُبقي النقل سريعاً
+                ResolutionSelector analysisSel = new ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(new ResolutionStrategy(new Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .build();
+                analysis = new ImageAnalysis.Builder()
+                    .setResolutionSelector(analysisSel)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .setTargetRotation(rot).build();
+                analysis.setAnalyzer(camExec, this::onAnalysisFrame);
+
+                // نهائي: 4:3 (كامل منطقة الحساس) بأعلى دقة متاحة وأعلى جودة
+                ResolutionSelector captureSel = new ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                    .build();
+                capture = new ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .setResolutionSelector(captureSel)
+                    .setJpegQuality(97)
+                    .setTargetRotation(rot).build();
+
+                // بلا Preview عمداً: المعاينة تُرسم في الـ WebView بعد العزل. تركيبة YUV(تحليل)+JPEG(أقصى) مضمونة على كل الأجهزة.
+                CameraSelector sel = "environment".equals(facing) ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
+                cameraProvider.bindToLifecycle(this, sel, analysis, capture);
+
+                int w = 0, h = 0;
+                if (capture.getResolutionInfo() != null) { w = capture.getResolutionInfo().getResolution().getWidth(); h = capture.getResolutionInfo().getResolution().getHeight(); }
+                js("window.onCamReady&&window.onCamReady(true," + w + "," + h + ",'')");
+            } catch (Throwable t) {
+                analysis = null; capture = null;
+                camFail("onCamReady", t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
+        }, ContextCompat.getMainExecutor(this));
+    }
+
+    private void unbindCamera() {
+        try { if (cameraProvider != null) cameraProvider.unbindAll(); } catch (Throwable ignore) {}
+        analysis = null; capture = null; stillJpeg = null;
+        synchronized (frameLock) { latestJpeg = null; }
+    }
+
+    // يُستدعى على camExec: RGBA → تدوير → JPEG صغير يقرأه الـ WebView عبر /frame/latest.jpg
+    private void onAnalysisFrame(ImageProxy image) {
+        try {
+            Bitmap bm = image.toBitmap();
+            int rot = image.getImageInfo().getRotationDegrees();
+            if (rot != 0) {
+                Matrix m = new Matrix(); m.postRotate(rot);
+                Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, false);
+                bm.recycle(); bm = r;
+            }
+            frameBos.reset();
+            bm.compress(Bitmap.CompressFormat.JPEG, 85, frameBos);
+            bm.recycle();
+            byte[] bytes = frameBos.toByteArray();
+            synchronized (frameLock) { latestJpeg = bytes; frameSeq++; }
+        } catch (Throwable t) {
+            // نتخطى هذا الإطار فقط
+        } finally {
+            image.close();
+        }
+    }
+
+    // الالتقاط النهائي: JPEG كامل الدقة → فك (بتصغير صحيح 2^n فقط عند الحاجة) → تدوير بالبكسل → JPEG 96
+    private void takeStill(int maxLong) {
+        if (capture == null) { camFail("onStillReady", "الكاميرا غير مفعّلة"); return; }
+        final int cap = maxLong > 0 ? maxLong : 4096;
+        capture.takePicture(camExec, new ImageCapture.OnImageCapturedCallback() {
+            @Override public void onCaptureSuccess(ImageProxy image) {
+                byte[] data; int rot;
+                try {
+                    ByteBuffer buf = image.getPlanes()[0].getBuffer();
+                    data = new byte[buf.remaining()]; buf.get(data);
+                    rot = image.getImageInfo().getRotationDegrees();
+                } finally { image.close(); }
+                try {
+                    BitmapFactory.Options b = new BitmapFactory.Options();
+                    b.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(data, 0, data.length, b);
+                    int lng = Math.max(b.outWidth, b.outHeight), sample = 1;
+                    while (lng / (sample * 2) >= cap * 0.75) sample *= 2;   // لا نخفض الدقة دون الحاجة
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inSampleSize = sample;
+                    Bitmap bm = BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                    data = null;
+                    if (bm == null) throw new Exception("تعذر فك الصورة");
+                    if (rot != 0) {
+                        Matrix m = new Matrix(); m.postRotate(rot);
+                        Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, false);
+                        bm.recycle(); bm = r;
+                    }
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream(1 << 22);
+                    bm.compress(Bitmap.CompressFormat.JPEG, 96, bos);
+                    int w = bm.getWidth(), h = bm.getHeight();
+                    bm.recycle();
+                    stillJpeg = bos.toByteArray();
+                    js("window.onStillReady&&window.onStillReady(true," + w + "," + h + ",'')");
+                } catch (Throwable t) {
+                    camFail("onStillReady", t.getClass().getSimpleName() + ": " + t.getMessage());
+                }
+            }
+            @Override public void onError(ImageCaptureException e) { camFail("onStillReady", e.getMessage()); }
+        });
+    }
+
+    private static WebResourceResponse jpegResponse(int code, String reason, byte[] body) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "no-store");
+        return new WebResourceResponse("image/jpeg", null, code, reason, h,
+            new ByteArrayInputStream(body == null ? new byte[0] : body));
+    }
+
+    private class LiveFrameHandler implements WebViewAssetLoader.PathHandler {
+        @Override public WebResourceResponse handle(String path) {
+            byte[] b; boolean fresh;
+            synchronized (frameLock) {
+                b = latestJpeg; fresh = b != null && frameSeq != servedSeq;
+                if (fresh) servedSeq = frameSeq;
+            }
+            return fresh ? jpegResponse(200, "OK", b) : jpegResponse(204, "No Content", null);   // 204: لا إطار جديد
+        }
+    }
+
+    private class StillHandler implements WebViewAssetLoader.PathHandler {
+        @Override public WebResourceResponse handle(String path) {
+            byte[] b = stillJpeg;
+            return b == null ? jpegResponse(404, "Not Found", null) : jpegResponse(200, "OK", b);
+        }
     }
 
     // يقدّم ملفات assets مع MIME صحيح (خصوصاً .wasm) ويضمن عمل محرك MediaPipe محلياً.
     private class OfflineAssetsHandler implements WebViewAssetLoader.PathHandler {
         @Override public WebResourceResponse handle(String path) {
             try {
-                if (path.startsWith("capture/")) {
-                    File f = new File(getCacheDir(), path);
-                    if (f.isFile()) return new WebResourceResponse("image/jpeg", null, new FileInputStream(f));
-                }
                 if (path.startsWith("mediapipe/")) {
                     File f = new File(getFilesDir(), path);
                     if (f.isFile()) {
@@ -186,43 +379,69 @@ public class MainActivity extends ComponentActivity {
 
     private void js(String code) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(code, null); }); }
 
+    private OutputStream imageOut;
+    private Uri imageUri;
+
     private class PhotoBridge {
-        // التقاط صورة ثابتة عبر CameraX بأعلى جودة متاحة من حساس الهاتف.
-        // تُعاد الصورة إلى WebView كملف محلي مؤقت كي يطبق عليها محرك العزل والخلفية.
-        @JavascriptInterface public void captureHighRes(String facing) {
-            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                js("window.onNativePhotoError&&window.onNativePhotoError('إذن الكاميرا غير ممنوح')");
-                return;
-            }
-            ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(MainActivity.this);
-            future.addListener(() -> {
-                try {
-                    ProcessCameraProvider provider = future.get();
-                    int lens = "environment".equalsIgnoreCase(facing) ? CameraSelector.LENS_FACING_BACK : CameraSelector.LENS_FACING_FRONT;
-                    CameraSelector selector = new CameraSelector.Builder().requireLensFacing(lens).build();
-                    ImageCapture capture = new ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                        .setJpegQuality(100)
-                        .build();
-                    provider.unbindAll();
-                    provider.bindToLifecycle(MainActivity.this, selector, capture);
-                    File out = new File(getCacheDir(), "capture/GENIUS-HQ-" + System.currentTimeMillis() + ".jpg");
-                    File parent = out.getParentFile(); if (parent != null) parent.mkdirs();
-                    ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(out).build();
-                    capture.takePicture(options, ContextCompat.getMainExecutor(MainActivity.this), new ImageCapture.OnImageSavedCallback() {
-                        @Override public void onImageSaved(ImageCapture.OutputFileResults result) {
-                            try { provider.unbindAll(); } catch (Exception ignored) {}
-                            js("window.onNativePhotoReady&&window.onNativePhotoReady(" + JSONObject.quote("https://appassets.androidplatform.net/capture/" + out.getName()) + ")");
-                        }
-                        @Override public void onError(ImageCaptureException error) {
-                            try { provider.unbindAll(); } catch (Exception ignored) {}
-                            js("window.onNativePhotoError&&window.onNativePhotoError(" + JSONObject.quote(String.valueOf(error.getMessage())) + ")");
-                        }
-                    });
-                } catch (Exception e) {
-                    js("window.onNativePhotoError&&window.onNativePhotoError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+        // ---- CameraX ----
+        @JavascriptInterface public void camStart(String facing) {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    pendingCamFacing = facing;
+                    permissionLauncher.launch(new String[]{Manifest.permission.CAMERA});
+                } else bindCamera(facing);
+            });
+        }
+        @JavascriptInterface public void camStop() { runOnUiThread(MainActivity.this::unbindCamera); }
+        @JavascriptInterface public void camCapture(int maxLong) { runOnUiThread(() -> takeStill(maxLong)); }
+
+        // ---- حفظ الصورة النهائية على دفعات (صورة 12MP تتجاوز حدود data URL الكبيرة) ----
+        @JavascriptInterface public synchronized boolean imageBegin() {
+            try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, "GENIUS-PHOTO-" + System.currentTimeMillis() + ".jpg");
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GENIUS AI PHOTO STUDIO");
+                    v.put(MediaStore.Images.Media.IS_PENDING, 1);
                 }
-            }, ContextCompat.getMainExecutor(MainActivity.this));
+                imageUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (imageUri == null) throw new Exception("تعذر إنشاء ملف الصورة");
+                imageOut = getContentResolver().openOutputStream(imageUri);
+                if (imageOut == null) throw new Exception("تعذر فتح ملف الصورة");
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر حفظ الصورة: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                imageUri = null; imageOut = null;
+                return false;
+            }
+        }
+
+        @JavascriptInterface public synchronized void imageChunk(String b64) {
+            try { if (imageOut != null) imageOut.write(Base64.decode(b64, Base64.DEFAULT)); }
+            catch (Exception e) { try { imageOut.close(); } catch (Exception ignore) {} imageOut = null; }
+        }
+
+        @JavascriptInterface public synchronized void imageEnd(boolean ok) {
+            boolean good = ok && imageOut != null;
+            try { if (imageOut != null) { imageOut.flush(); imageOut.close(); } } catch (Exception e) { good = false; }
+            imageOut = null;
+            if (imageUri != null) {
+                if (good) {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        ContentValues ready = new ContentValues();
+                        ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        getContentResolver().update(imageUri, ready, null, null);
+                    }
+                    lastUri = imageUri; lastMime = "image/jpeg";
+                    js("window.onSaved&&window.onSaved()");
+                } else {
+                    try { getContentResolver().delete(imageUri, null, null); } catch (Exception ignore) {}
+                }
+                imageUri = null;
+            }
+            final boolean fin = good;
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, fin ? "تم حفظ الصورة في معرض الهاتف" : "تعذر حفظ الصورة", Toast.LENGTH_LONG).show());
         }
 
         @JavascriptInterface public boolean ortReady() {
@@ -444,16 +663,11 @@ public class MainActivity extends ComponentActivity {
 
         @JavascriptInterface public void saveImage(String dataUrl) {
             try {
-                if (dataUrl == null || !dataUrl.startsWith("data:image/")) throw new Exception("صيغة الصورة غير صالحة");
-                boolean png = dataUrl.startsWith("data:image/png;");
-                String mime = png ? "image/png" : "image/jpeg";
-                String ext = png ? ".png" : ".jpg";
-                int comma = dataUrl.indexOf(',');
-                if (comma < 0) throw new Exception("بيانات الصورة ناقصة");
-                byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                String payload = dataUrl.substring(dataUrl.indexOf(",") + 1);
+                byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.Images.Media.DISPLAY_NAME, "GENIUS-PHOTO-" + System.currentTimeMillis() + ext);
-                values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, "GENIUS-PHOTO-" + System.currentTimeMillis() + ".jpg");
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GENIUS AI PHOTO STUDIO");
                     values.put(MediaStore.Images.Media.IS_PENDING, 1);
@@ -470,10 +684,9 @@ public class MainActivity extends ComponentActivity {
                     ready.put(MediaStore.Images.Media.IS_PENDING, 0);
                     getContentResolver().update(uri, ready, null, null);
                 }
-                lastUri = uri; lastMime = mime;
+                lastUri = uri; lastMime = "image/jpeg";
                 js("window.onSaved&&window.onSaved()");
-                final String savedType = png ? "PNG" : "JPEG";
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تم حفظ الصورة بصيغة " + savedType + " في معرض الهاتف", Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "تم حفظ الصورة في معرض الهاتف", Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر حفظ الصورة: " + e.getMessage(), Toast.LENGTH_LONG).show());
             }
@@ -496,6 +709,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        try { ((DisplayManager) getSystemService(DISPLAY_SERVICE)).unregisterDisplayListener(displayListener); } catch (Exception ignore) {}
+        unbindCamera();
+        camExec.shutdown();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }

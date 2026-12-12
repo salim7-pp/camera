@@ -65,7 +65,51 @@
     const wide = morph(fill, w, h, 2, true);
     for (let i = 0; i < n; i++) if (fill[i] || (wide[i] && (keep[i] || closed[i]))) rgba[i * 4 + 3] = 255;
   }
-  const api = { clean };
+  // الممحاة الذكية: تبدأ من نقطة اللمس وتمتد على اللون المشابه وتتوقف عند الحواف
+  function smartErase(rgba, w, h, sx, sy, tol) {
+    sx = Math.round(sx); sy = Math.round(sy);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h || rgba[(sy * w + sx) * 4 + 3] < 16) return 0;
+    const n = w * h, Y = new Float32Array(n), U = new Float32Array(n), V = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], l = 0.299 * r + 0.587 * g + 0.114 * b;
+      Y[i] = l; U[i] = b - l; V[i] = r - l;
+    }
+    // تنعيم خفيف حتى لا يوقف نسيج القماش الانتشار
+    for (const P of [Y, U, V]) {
+      const s = P.slice();
+      for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+        let sum = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) sum += s[(y + dy) * w + x + dx];
+        P[y * w + x] = sum / 25;
+      }
+    }
+    // اللون أهم من الإضاءة
+    const dist = (i, y, u, v) => Math.hypot((Y[i] - y) * 0.45, (U[i] - u) * 1.6, (V[i] - v) * 1.6);
+    const s = sy * w + sx, seen = new Uint8Array(n), stack = [s], out = [];
+    const sY = Y[s], sU = U[s], sV = V[s];
+    seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w; out.push(i);
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n || seen[j] || rgba[j * 4 + 3] < 16) continue;
+        if (dist(j, sY, sU, sV) > tol || dist(j, Y[i], U[i], V[i]) > tol * 0.35) continue;
+        seen[j] = 1; stack.push(j);
+      }
+    }
+    for (const i of out) rgba[i * 4 + 3] = 0;
+    // إزالة خيط الحافة المتبقي (بكسلان)
+    for (const i of out) {
+      const x = i % w, y = (i / w) | 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const a = x + dx, b = y + dy;
+        if (a < 0 || b < 0 || a >= w || b >= h) continue;
+        const j = b * w + a;
+        if (!seen[j] && dist(j, sY, sU, sV) < tol * 1.5) rgba[j * 4 + 3] = 0;
+      }
+    }
+    return out.length;
+  }
+  const api = { clean, smartErase };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MaskCleanup = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -79,6 +79,8 @@
   }
   function setTool(t) {
     tool = t;
+    $('edSliderLabel').textContent = t === 'smart' ? 'قوة الكشف (اضغط على الزائدة)' : 'حجم الفرشاة';
+    $('edBrush').value = 18;
     box.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
     $('edBrushRow').style.visibility = t === 'move' ? 'hidden' : 'visible';
   }
@@ -97,11 +99,20 @@
     else { c.clip(); c.drawImage(orig, 0, 0); }
     c.restore();
   }
+  function pushUndo() { const c = mk(W, H); c.getContext('2d').drawImage(cut, 0, 0); undo.push(c); if (undo.length > 6) undo.shift(); }
+  function magic(p) {
+    const x = (p.x - W / 2 - pos.x) / pos.s + W / 2, y = (p.y - H / 2 - pos.y) / pos.s + H / 2;
+    const c = cut.getContext('2d'), data = c.getImageData(0, 0, W, H);
+    if (!MaskCleanup.smartErase(data.data, W, H, x, y, Number($('edBrush').value))) return;
+    pushUndo(); c.putImageData(data, 0, 0); saved = false; draw();
+  }
+  let tap = null;
   view.addEventListener('pointerdown', e => {
     if (!cut) return;
     view.setPointerCapture(e.pointerId); const p = toCanvas(e); pts.set(e.pointerId, p);
-    if (tool !== 'move' && pts.size === 1) {
-      const c = mk(W, H); c.getContext('2d').drawImage(cut, 0, 0); undo.push(c); if (undo.length > 6) undo.shift();
+    tap = tool === 'smart' && pts.size === 1 ? { p, x: e.clientX, y: e.clientY } : null;
+    if ((tool === 'erase' || tool === 'restore') && pts.size === 1) {
+      pushUndo();
       saved = false; last = p; dab(p); draw();
     }
   });
@@ -122,7 +133,10 @@
     }
     pts.set(e.pointerId, p); draw();
   });
-  const up = e => { pts.delete(e.pointerId); last = null; };
+  const up = e => {
+    if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) magic(tap.p);
+    tap = null; pts.delete(e.pointerId); last = null;
+  };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
 
   box.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));

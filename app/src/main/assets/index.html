@@ -155,15 +155,15 @@ h3{font-size:13px;margin:16px 0 8px;color:var(--gold)}
   <div class="hint" style="margin-top:8px">تفاصيل الشعر وتنظيف الحواف تُضبط تلقائياً.</div>
 
   <div class="actions"><button id="stopBtn">■ إيقاف الكاميرا</button><button id="resetBtn">↺ إعادة الضبط</button></div>
-  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.20 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
+  <div class="footer">GENIUS ACADEMY · GENIUS AI PHOTO STUDIO · Android Edition 1.21 · Offline<br><span dir="ltr" style="color:#e8bd69">تطوير المطور: salim bouzenad</span></div>
 </div>
 <video id="video" playsinline autoplay muted></video>
 <div class="flashlayer" id="flashLayer"></div>
 <div class="editor" id="editor">
   <div class="ed-row" style="justify-content:space-between"><button id="edClose">✕ إغلاق</button><button id="edUndo">↶ تراجع</button><button id="edReset">↺ الموضع</button><button id="edSave" class="primary">💾 حفظ</button></div>
   <div class="ed-stage"><canvas id="edCanvas"></canvas><div id="edBusy">✨ جارٍ عزل الشخص وتنظيف الصورة…</div></div>
-  <div class="ed-row"><button data-tool="move">✋ تحريك</button><button data-tool="erase">🧽 مسح</button><button data-tool="restore">🖌 استرجاع</button><button id="edZoomOut">➖</button><button id="edZoomIn">➕</button></div>
-  <div class="ed-row" id="edBrushRow">حجم الفرشاة <input id="edBrush" type="range" min="4" max="50" value="18" style="accent-color:#e8bd69"></div>
+  <div class="ed-row"><button data-tool="move">✋ تحريك</button><button data-tool="smart">🪄 ذكية</button><button data-tool="erase">🧽 مسح</button><button data-tool="restore">🖌 استرجاع</button><button id="edZoomOut">➖</button><button id="edZoomIn">➕</button></div>
+  <div class="ed-row" id="edBrushRow"><span id="edSliderLabel">حجم الفرشاة</span> <input id="edBrush" type="range" min="4" max="50" value="18" style="accent-color:#e8bd69"></div>
   <div class="ed-row"><label class="filebtn">🖼 خلفية من الجهاز<input type="file" id="edBgFile" accept="image/*"></label><button data-edbg="gradient">استوديو</button><button data-edbg="blue">أزرق</button><button data-edbg="spring">ربيع</button><button data-edbg="winter">شتاء</button><button data-edbg="none">شفافة</button></div>
 </div>
 <script src="hair_refine.js"></script>

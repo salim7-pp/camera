@@ -247,7 +247,13 @@ function paintBackground(c,w,h){
 }
 document.querySelectorAll('canvas[data-scene]').forEach(cv=>{try{SCENES[cv.dataset.scene](cv.getContext('2d'),cv.width,cv.height)}catch(e){console.warn(e)}});
 function resizeCanvas(){
- const r=document.getElementById('ratio').value.split(':').map(Number);let w=1280,h=Math.round(1280*r[1]/r[0]);if(h>1600){h=1600;w=Math.round(h*r[0]/r[1])}canvas.width=w;canvas.height=h;
+ // لوحة إخراج 1920 بكسل على الضلع الطويل بدلاً من 1280/1600 السابقة.
+ const r=document.getElementById('ratio').value.split(':').map(Number);
+ const longSide=1920;
+ let w,h;
+ if(r[0]>=r[1]){w=longSide;h=Math.round(longSide*r[1]/r[0]);}
+ else{h=longSide;w=Math.round(longSide*r[0]/r[1]);}
+ canvas.width=w;canvas.height=h;
 }
 document.getElementById('ratio').addEventListener('change',()=>{resizeCanvas();if(!running){paintBackground(ctx,canvas.width,canvas.height)}});
 document.querySelectorAll('.bgitem').forEach(el=>el.addEventListener('click',()=>{
@@ -440,7 +446,13 @@ async function startCamera(){
   if(!segMulti)await initAI();
   await stopCamera(false);
   statusEl.textContent='● طلب إذن الكاميرا...';
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cameraFacing,width:{ideal:1280},height:{ideal:960}}});
+  // طلب دقة كاميرا أعلى؛ الدقة الفعلية يحددها الهاتف وWebView.
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+    facingMode:cameraFacing,
+    width:{ideal:3840},height:{ideal:2160},
+    aspectRatio:{ideal:16/9},
+    frameRate:{ideal:30,max:30}
+   }});
   video.srcObject=stream;await video.play();
   running=true;placeholder.style.display='none';flipBtn.disabled=false;captureBtn.disabled=false;
   statusEl.textContent='● العزل المباشر يعمل · Offline';

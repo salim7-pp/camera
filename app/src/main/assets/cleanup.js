@@ -52,18 +52,45 @@
     for (let i = 0; i < n; i++) if (fg.label[i] && fg.list[fg.label[i] - 1].size >= max * 0.08) keep[i] = 1;
     const near = morph(keep, w, h, Math.max(2, Math.round(w * 0.006)), true); // الحواف الناعمة
     for (let i = 0; i < n; i++) if (!near[i]) rgba[i * 4 + 3] = 0;
-    // 2) إغلاق الشقوق ثم ملء الثقوب المحاطة بالشخص
-    const r = Math.max(2, Math.round(w * 0.018));
-    const closed = morph(morph(keep, w, h, r, true), w, h, r, false);
-    for (let i = 0; i < n; i++) if (keep[i]) closed[i] = 1;
-    const bg = regions(closed, w, h, 0);
-    const fill = new Uint8Array(n);
+    // 2) ملء الثقوب المغلقة تماماً فقط (دون توسيع الحواف)، ما لم يكن لونها لون الخلفية
+    const bin2 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) bin2[i] = rgba[i * 4 + 3] >= 128 ? 1 : 0;
+    const bg = regions(bin2, w, h, 0);
+    const mean = bg.list.map(() => [0, 0, 0]), all = [0, 0, 0]; let outside = 0;
     for (let i = 0; i < n; i++) {
-      const c = bg.label[i] ? bg.list[bg.label[i] - 1] : null;
-      if ((closed[i] && !keep[i]) || (c && !c.open && c.size < n * 0.04)) fill[i] = 1;
+      if (!bg.label[i]) continue;
+      const id = bg.label[i] - 1;
+      for (let c = 0; c < 3; c++) mean[id][c] += rgba[i * 4 + c];
+      if (bg.list[id].open) { outside++; for (let c = 0; c < 3; c++) all[c] += rgba[i * 4 + c]; }
     }
-    const wide = morph(fill, w, h, 2, true);
-    for (let i = 0; i < n; i++) if (fill[i] || (wide[i] && (keep[i] || closed[i]))) rgba[i * 4 + 3] = 255;
+    const fillable = bg.list.map((c, id) => !c.open && c.size < n * 0.04 &&
+      (!outside || Math.hypot(...[0, 1, 2].map(k => mean[id][k] / c.size - all[k] / outside)) > 40));
+    for (let i = 0; i < n; i++) if (bg.label[i] && fillable[bg.label[i] - 1]) rgba[i * 4 + 3] = 255;
+    defringe(rgba, w, h);
+  }
+  // إزالة بقايا الخلفية الملتصقة بالحواف: بكسلات قريبة من الحافة ولونها كلون الخلفية المجاورة
+  function defringe(rgba, w, h) {
+    const r = Math.max(3, Math.round(w * 0.014)), W1 = w + 1;
+    const sum = [0, 1, 2, 3].map(() => new Float64Array(W1 * (h + 1)));
+    for (let y = 0; y < h; y++) {
+      const row = [0, 0, 0, 0];
+      for (let x = 0; x < w; x++) {
+        const k = (y * w + x) * 4;
+        if (rgba[k + 3] < 13) { row[0] += rgba[k]; row[1] += rgba[k + 1]; row[2] += rgba[k + 2]; row[3]++; }
+        for (let c = 0; c < 4; c++) sum[c][(y + 1) * W1 + x + 1] = sum[c][y * W1 + x + 1] + row[c];
+      }
+    }
+    const kill = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4;
+      if (rgba[k + 3] < 13) continue;
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      const q = c => sum[c][y1 * W1 + x1] - sum[c][y0 * W1 + x1] - sum[c][y1 * W1 + x0] + sum[c][y0 * W1 + x0];
+      const cnt = q(3);
+      if (cnt < r) continue;
+      if (Math.hypot(rgba[k] - q(0) / cnt, rgba[k + 1] - q(1) / cnt, rgba[k + 2] - q(2) / cnt) < 38) kill.push(k);
+    }
+    for (const k of kill) rgba[k + 3] = 0;
   }
   // الممحاة الذكية: تبدأ من نقطة اللمس وتمتد على اللون المشابه وتتوقف عند الحواف
   function smartErase(rgba, w, h, sx, sy, tol) {
